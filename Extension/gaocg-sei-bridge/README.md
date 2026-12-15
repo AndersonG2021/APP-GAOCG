@@ -20,6 +20,21 @@ Não existe servidor intermediário: a extensão fala diretamente com a aba do
 navegador que já está autenticada no SEI. Só funciona no mesmo navegador, com
 o SEI aberto e logado.
 
+## Reforços do SEI em segundo plano (v0.71.0)
+
+Na aba Notas de Empenho do app, "Buscar reforços no SEI" (NEs filtradas) ou "Buscar no SEI" (uma NE)
+procura no SEI os reforços que ainda não estão no app, sem abrir aba nem mexer na tela do SEI.
+
+- O app (`js/reforcos-sei.js`) manda um processo por vez (`BUSCAR_REFORCOS_SEI`). O background pega o
+  HTML de uma aba do SEI aberta, só pelo formulário de pesquisa, que já vem com o código de validação.
+  Sem aba, parte da página inicial. O documento offscreen (`offscreen-sei.js`, `sei-segundo-plano.js`)
+  pesquisa o processo, confere se o número aberto é o pedido, abre as pastas e lê o PDF de cada NE.
+- Só na unidade SES-GAOCG: é onde esses processos tramitam. A extensão não troca a unidade sozinha.
+- O PDF é lido no navegador (`pdf-ob.js`). Só vai para o app o que a pessoa marcar
+  (`ANEXAR_REFORCO_SEI` → `anexarNeSeiSof`). PDF escaneado não é lido: entra como "confira no SEI".
+- Meses: o PDF traz os 12 valores do cronograma por linha da tabela (jan, mai, set, fev...). Ver
+  `ORDEM_CRONOGRAMA_NE_`; quando a soma não bate com o total, a tela avisa.
+
 ## Instalação (modo desenvolvedor)
 
 1. Abra `chrome://extensions`.

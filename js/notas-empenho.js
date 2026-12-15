@@ -59,6 +59,7 @@ const TelaNotasEmpenho = (function () {
         <h2 class="titulo-tela">Notas de Empenho</h2>
         <div class="acoes-tela">
           <button class="botao" id="btnGerarRelatorioNe">Gerar relatório</button>
+          <button class="botao" id="btnBuscarReforcosSei" title="Procurar no SEI, em segundo plano, reforços das NEs filtradas que ainda não estão no app">Buscar reforços no SEI</button>
           <button class="botao" id="btnModoSelecaoLoteNe" title="Marcar várias notas de empenho para excluir de uma vez">Selecionar para excluir</button>
           <button class="botao primario" id="btnNovaNe">+ Nova Nota de Empenho</button>
         </div>
@@ -95,6 +96,7 @@ const TelaNotasEmpenho = (function () {
     document.getElementById('btnNovaNe').addEventListener('click', abrirModalNovaNe);
     document.getElementById('btnGerarRelatorioNe').addEventListener('click', abrirGerarRelatorio);
     document.getElementById('btnModoSelecaoLoteNe').addEventListener('click', () => alternarModoSelecaoLote_());
+    document.getElementById('btnBuscarReforcosSei').addEventListener('click', () => buscarReforcosSeiClique_());
     document.getElementById('btnCancelarSelecaoLoteNe').addEventListener('click', () => alternarModoSelecaoLote_(false));
     document.getElementById('btnExcluirSelecionadosNe').addEventListener('click', excluirSelecionadosLoteClique_);
     document.getElementById('chkSelecionarTodosNe').addEventListener('change', function () {
@@ -402,7 +404,10 @@ const TelaNotasEmpenho = (function () {
             ${temCronograma ? '<button type="button" class="botao cartao-ne-ver-cronograma">Ver cronograma ↓</button>' : '<span class="ajuda">Sem cronograma</span>'}
             ${(g.arquivos || []).map((a, i) => `<a href="${UI.escaparHtml(a.url)}" target="_blank" rel="noopener" class="botao">Ver arquivo${g.arquivos.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('')}
           </div>
-          <button type="button" class="botao sucesso" data-acao="reforco">+ Reforço</button>
+          <div class="cartao-ne-rodape-links">
+            ${g.sof_sei ? '<button type="button" class="botao" data-acao="reforco-sei" title="Procurar no SEI, em segundo plano, reforços desta NE que ainda não estão no app">Buscar no SEI</button>' : ''}
+            <button type="button" class="botao sucesso" data-acao="reforco">+ Reforço</button>
+          </div>
         </div>
         ${temCronograma ? cronogramaBoxHtml_(g) : ''}
       </div>`;
@@ -426,6 +431,8 @@ const TelaNotasEmpenho = (function () {
       }
 
       cartao.querySelector('[data-acao="reforco"]').addEventListener('click', () => abrirModalReforco(grupo));
+      const botaoSei = cartao.querySelector('[data-acao="reforco-sei"]');
+      if (botaoSei) botaoSei.addEventListener('click', () => buscarReforcosSeiClique_(grupo));
       // botão, não link (sessão 2026-09-01, pedido do usuário: padronizar
       // com os outros botões do app) - não precisa mais de preventDefault,
       // já que um <button> não navega em lugar nenhum sozinho.
@@ -443,6 +450,22 @@ const TelaNotasEmpenho = (function () {
         });
       });
     });
+  }
+
+  /** Reforços do SEI que faltam no app (js/reforcos-sei.js): de uma NE ou de todas as filtradas, em todas as páginas. */
+  async function buscarReforcosSeiClique_(grupo) {
+    try {
+      const listar = filtros => Api.chamar('listarNotasEmpenho', Object.assign({ page: 1, pageSize: TAMANHO_PAGINA_TODOS_ }, filtros));
+      const [todas, filtradas] = await Promise.all([listar(filtrosPadrao_()), grupo ? null : listar(filtrosAtuais())]);
+      ReforcosSei.abrir(grupo ? [grupo] : filtradas.items, todas.items, () => {
+        CacheAbas.invalidar('notasEmpenho');
+        CacheAbas.invalidar('sof');
+        // A pessoa pode ter trocado de aba com a janela aberta.
+        if (document.getElementById('listaNe')) carregar().catch(err => UI.toast(err.message, 'erro'));
+      });
+    } catch (err) {
+      UI.toast(err.message, 'erro');
+    }
   }
 
   /** Liga/desliga o modo de seleção em lote (sessão 2026-08-31) - ver mesma função em js/sof.js. */

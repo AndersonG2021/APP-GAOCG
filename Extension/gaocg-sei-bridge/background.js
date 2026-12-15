@@ -453,6 +453,16 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
         return;
       }
 
+      if (message && message.type === "BUSCAR_REFORCOS_SEI") {
+        sendResponse(await buscarReforcosSei_(message.numeroProcesso));
+        return;
+      }
+
+      if (message && message.type === "ANEXAR_REFORCO_SEI") {
+        sendResponse(await anexarReforcoSei_(message.idDocumento));
+        return;
+      }
+
       if (!message || message.type !== "ENVIAR_DOCUMENTO") {
         sendResponse({ ok: false, erro: "Tipo de mensagem não suportado." });
         return;
@@ -505,6 +515,80 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   })();
   return true; // mantém o canal aberto para a resposta assíncrona
 });
+
+/* =====================================================================
+ * NEs de reforço do SEI em segundo plano (v0.71.0, pedido do usuário)
+ *
+ * O botão "Buscar reforços no SEI" (aba Notas de Empenho do app) manda um processo por vez. O
+ * documento offscreen acha o processo e lê as NEs sem abrir aba nem mexer na tela do SEI, e o app
+ * mostra os reforços para a pessoa conferir. Nada vai para o app nesta etapa: o PDF só é enviado
+ * quando ela clica em anexar (ANEXAR_REFORCO_SEI), pela mesma ação do cartão (anexarNeSeiSof).
+ * ===================================================================== */
+const CHAVE_REFORCOS_SEI_ = "reforcosSei"; // { idDocumento: { url, nome, processo, reanexar } }: o app recebe só o id
+
+async function paginasDasAbasDoSei_() {
+  const abas = (await chrome.tabs.query({ url: "https://sei.pe.gov.br/*" })).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  for (const aba of abas) {
+    try {
+      const [r] = await chrome.scripting.executeScript({
+        target: { tabId: aba.id },
+        func: () => (document.querySelector('#txtPesquisaRapida, input[name="txtPesquisaRapida"], input[placeholder*="Pesquisar" i]')
+          ? { url: location.href, html: document.documentElement.outerHTML } : null)
+      });
+      if (r && r.result) return [r.result]; // a primeira com o campo de pesquisa basta
+    } catch (e) { /* aba que não deixa ler: tenta a próxima */ }
+  }
+  return [];
+}
+
+async function pedirAoSei_(pedido) {
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      await garantirOffscreen_();
+      const resposta = await chrome.runtime.sendMessage(Object.assign({ alvo: "offscreen-sei" }, pedido));
+      if (!resposta) throw new Error("O leitor do SEI não respondeu.");
+      return resposta;
+    } catch (e) {
+      // O documento pode estar fechando pelo fim de uma busca do E-fisco: abre de novo uma vez.
+      if (tentativa) throw e;
+      await new Promise(r => setTimeout(r, 400));
+    }
+  }
+}
+
+async function buscarReforcosSei_(numeroProcesso) {
+  if (digitosProcesso_(numeroProcesso).length < 10) return { ok: false, erro: "Número de processo inválido." };
+  const conhecidos = await chamarAppGaocg_("documentosSeiNeProcessados", { numero_processo: numeroProcesso });
+  if (!conhecidos.ok) return { ok: false, parar: /Entre no app GAOCG/.test(conhecidos.erro || ""), erro: conhecidos.erro };
+  const registros = conhecidos.dados.registros || [];
+  // Os já resolvidos nem são baixados. "removido" (excluído no app depois) volta para a lista, com aviso.
+  const ignorar = registros.filter(r => r.final && r.resultado !== "removido").map(r => r.id_documento_sei);
+  const abas = await paginasDasAbasDoSei_();
+  const lido = await comLeitorEfisco_(() => pedirAoSei_({ tipo: "LER_NES", numero: numeroProcesso, abas: abas, ignorar: ignorar }));
+  if (!lido.ok) return lido;
+
+  const guardados = (await chrome.storage.session.get(CHAVE_REFORCOS_SEI_))[CHAVE_REFORCOS_SEI_] || {};
+  const documentos = lido.dados.notas.filter(n => !n.ne || n.ne.mae).map(n => {
+    const registro = registros.find(r => r.id_documento_sei === n.id);
+    const removido = !!registro && registro.resultado === "removido";
+    if (n.ne) guardados[n.id] = { url: n.url, nome: n.nome, processo: numeroProcesso, reanexar: removido };
+    return { id: n.id, nome: n.nome, ne: n.ne, erro: n.erro, aviso: registro ? registro.motivo || "" : "" };
+  });
+  await chrome.storage.session.set({ [CHAVE_REFORCOS_SEI_]: guardados });
+  return { ok: true, numeroProcesso: lido.dados.numeroProcesso, pastasComErro: lido.dados.pastasComErro, documentos: documentos };
+}
+
+async function anexarReforcoSei_(idDocumento) {
+  const guardados = (await chrome.storage.session.get(CHAVE_REFORCOS_SEI_))[CHAVE_REFORCOS_SEI_] || {};
+  const doc = guardados[String(idDocumento || "")];
+  if (!doc) return { ok: false, erro: "Busque os reforços de novo antes de anexar." };
+  const pdf = await comLeitorEfisco_(() => pedirAoSei_({ tipo: "BAIXAR_PDF", url: doc.url }));
+  if (!pdf.ok) return pdf;
+  return chamarAppGaocg_("anexarNeSeiSof", {
+    numero_processo: doc.processo, id_documento_sei: String(idDocumento), nome_arvore: doc.nome, reanexar: doc.reanexar,
+    arquivoNome: doc.nome.replace(/[\\/:*?"<>|]+/g, "-") + ".pdf", arquivoBase64: pdf.dados
+  });
+}
 
 /* =====================================================================
  * OBs do E-fisco (2026-11-19, pedido do usuário)
@@ -634,7 +718,7 @@ async function garantirOffscreen_() {
   if (!criandoOffscreen_) {
     criandoOffscreen_ = chrome.offscreen.createDocument({
       url: "offscreen.html", reasons: ["DOM_PARSER"],
-      justification: "Ler as telas de Ordem Bancária do E-fisco, com o login do próprio usuário."
+      justification: "Ler as telas de Ordem Bancária do E-fisco e as Notas de Empenho do SEI, com o login do próprio usuário."
     }).finally(() => { criandoOffscreen_ = null; });
   }
   await criandoOffscreen_;

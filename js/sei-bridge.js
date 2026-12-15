@@ -43,6 +43,7 @@ const SeiBridge = (function () {
   const ID_LOJA_ = 'jpnlbheeohpelghadckfnlbpeekdobhg';
   const CHAVE_ID_LOCAL_ = 'gaocg_sei_extension_id';
   let idQueRespondeu_ = '';
+  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.71.0 ou mais nova.';
 
   /** IDs a tentar, em ordem: o do localStorage, o último que respondeu, o da loja e o fixo da pasta. */
   function idsExtensao_() {
@@ -88,6 +89,7 @@ const SeiBridge = (function () {
     const ids = idsExtensao_();
     return new Promise((resolve, reject) => {
       let concluido = false;
+      let antiga = false; // respondeu uma versão da extensão que não conhece este pedido
       const temporizador = setTimeout(() => {
         if (concluido) return;
         concluido = true;
@@ -109,10 +111,18 @@ const SeiBridge = (function () {
             const erro = chrome.runtime.lastError;
             if (erro) {
               if (erroDeIdAusente_(erro.message) && i + 1 < ids.length) { tentar(i + 1); return; }
+              if (antiga) { falhar(new Error(ERRO_EXTENSAO_ANTIGA_)); return; }
               falhar(new Error(
                 'Não foi possível falar com a extensão GAOCG Conecta (' + erro.message + '). ' +
                 'Confira se ela está instalada e ativa em chrome://extensions.'
               ));
+              return;
+            }
+            // Com a versão da loja e a da pasta instaladas, uma pode estar atrasada: tenta a outra.
+            if (resposta && /Tipo de mensagem não suportado/.test(resposta.erro || '')) {
+              antiga = true;
+              if (i + 1 < ids.length) { tentar(i + 1); return; }
+              falhar(new Error(ERRO_EXTENSAO_ANTIGA_));
               return;
             }
             concluido = true;
@@ -330,5 +340,28 @@ const SeiBridge = (function () {
     }
   }
 
-  return { enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao };
+  /**
+   * NEs de reforço de um processo, lidas do SEI em segundo plano (2026-12-15). Um processo por
+   * chamada, para o app mostrar o andamento. Devolve { ok, documentos: [{ id, nome, ne, erro, aviso }] }
+   * ou { ok: false, erro, parar } - parar: o problema vale para todos os processos.
+   */
+  async function buscarReforcos(numeroProcesso) {
+    if (!extensaoDisponivel()) return { ok: false, parar: true, erro: 'Instale a extensão GAOCG Conecta neste navegador para consultar o SEI.' };
+    try {
+      return await enviarMensagem_({ type: 'BUSCAR_REFORCOS_SEI', numeroProcesso }, 180000);
+    } catch (e) {
+      return { ok: false, parar: /desatualizada|Não foi possível falar/.test(e.message), erro: e.message };
+    }
+  }
+
+  /** Anexa na SOF um reforço devolvido por buscarReforcos. Só depois de a pessoa conferir e marcar. */
+  async function anexarReforco(idDocumento) {
+    try {
+      return await enviarMensagem_({ type: 'ANEXAR_REFORCO_SEI', idDocumento }, 240000);
+    } catch (e) {
+      return { ok: false, erro: e.message };
+    }
+  }
+
+  return { buscarReforcos, anexarReforco, enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao };
 })();
