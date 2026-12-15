@@ -20,7 +20,7 @@
 <body>
 <header><div>
   <h1>GAOCG Conecta</h1>
-  <p>Política de Privacidade da extensão · atualizada em 25/11/2026</p>
+  <p>Política de Privacidade da extensão · atualizada em 15/12/2026</p>
 </div></header>
 <main>
   <p>O GAOCG Conecta é uma extensão de uso interno da equipe GAOCG (Secretaria Estadual de Saúde de Pernambuco). Ela liga o SEI e o E-fisco ao app GAOCG, para que o analista não precise digitar de novo dados que já estão no processo. A extensão é gratuita, não exibe anúncios e não tem fins comerciais.</p>
@@ -34,11 +34,18 @@
   </ul>
 
   <h2>Para onde os dados vão</h2>
-  <p>Os dados lidos do SEI e do E-fisco são enviados <strong>somente</strong> para o app GAOCG (servidor da equipe na Supabase), e só quando você clica numa ação, como "Criar SOF no app" ou "Cadastrar Recibo no APP". As gravações no SEI (anexar documentos, atribuir processo) também só acontecem com o seu clique.</p>
+  <p>Os dados lidos do SEI e do E-fisco são enviados <strong>somente</strong> para o app GAOCG. O app guarda os dados no banco da equipe, na Supabase, e os arquivos em PDF no Google Drive usado pela equipe. A leitura do texto dos PDFs também é feita pelo serviço do Google.</p>
+
+  <h2>Quando os dados são enviados</h2>
+  <ul>
+    <li><strong>Ao abrir um processo no SEI, sem clique:</strong> com você logado no app e os cartões da extensão ligados, ela envia o número do processo e os dados do Acompanhamento Especial, para o app localizar os cadastros. Se o processo já estiver num recibo do app, as Notas de Liquidação e as Ordens Bancárias da árvore são enviadas e anexadas a ele quando os dados conferem. Na unidade SES-GAOCG, a SOF é enviada para leitura e, se o processo já tiver SOF no app, as Notas de Empenho são enviadas e anexadas a ela.</li>
+    <li><strong>Só com o seu clique:</strong> criar ou completar uma SOF, cadastrar um recibo e anexar no app uma Ordem Bancária encontrada no E-fisco. O PDF dessa OB só é baixado do E-fisco depois que você escolhe anexá-la.</li>
+  </ul>
+  <p>O envio automático pode ser desligado no painel da extensão (ícone GAOCG), nos itens "Acompanhamento Especial" e "Criar SOF no APP / Anexar documentos no APP". As gravações no SEI (anexar documentos, atribuir processo) só acontecem por uma ação sua.</p>
 
   <h2>O que a extensão não faz</h2>
   <ul>
-    <li>Não vende, não aluga e não repassa dados a terceiros.</li>
+    <li>Não vende, não aluga e não repassa dados a terceiros. A Supabase e o Google são usados só para guardar e processar os dados do app.</li>
     <li>Não usa dados para publicidade, perfil de usuário, análise de crédito ou empréstimo.</li>
     <li>Não acompanha o seu histórico de navegação nem roda em outros sites além do SEI, do E-fisco e do app GAOCG.</li>
     <li>Não usa ferramentas de estatística ou rastreamento.</li>
