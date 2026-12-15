@@ -131,14 +131,19 @@ pergunta se anexa no app. **Nunca anexa no SEI** — quem junta a OB no processo
    (Hospitais, UPAs, UPAEs + Carretas) e o intervalo da busca (padrão: 30 minutos).
 2. Fique logado no app GAOCG e no E-fisco neste navegador. Sem login, a extensão
    avisa uma vez (notificação) e tenta de novo sozinha na próxima busca.
-3. OB nova vira notificação e número no ícone. "Ver OBs" (no painel ou na notificação)
+3. Toda OB fora do app conta no número vermelho do ícone. Um cartão no canto da página (`aviso-obs.js`)
+   aparece quando sai OB nova e quando a tela do SEI ou do app é atualizada (F5), até todas serem anexadas
+   ou dispensadas. Para OB nova sai também a notificação do Windows, se os avisos do Chrome estiverem ligados nele. "Ver OBs" (no painel ou na notificação)
    abre a página onde você marca quais anexar. A extensão baixa o PDF da OB no E-fisco e
    o app a coloca no Recibo pela NE e competência (mesma leitura da OB que vem do SEI).
-   Se houver dúvida, a OB fica em "Não deu para anexar", com o motivo.
+   Se houver dúvida, a OB continua na lista, com o motivo.
 
 Detalhes:
-- Na primeira busca de cada NE, as OBs que já existiam não geram aviso: ficam em
-  "Anteriores", para anexar se quiser.
+- v0.70.0: lista única "OBs não anexadas no app" (antes: Novas, Anteriores e Não deu para anexar).
+  A conta é a mesma no ícone, no painel, na página e no aviso (`obs-comum.js`), só das unidades marcadas.
+  OB anexada que depois sai do recibo no app volta para a lista na busca seguinte.
+- Competência: não vem na lista do E-fisco. A extensão baixa o PDF de cada OB fora do app e a lê no
+  próprio navegador (`pdf-ob.js`), ~4 s por OB, uma vez só. Sem "COMP." na observação: "Não identificada".
 - A consulta usa a tela Financeiro > Ordem Bancária do E-fisco por conta própria e não
   espera nem pergunta se essa tela estiver aberta numa aba (pedido do usuário, v0.62.1).
 - Arquivos: `offscreen.html`/`offscreen-efisco.js` (leitor do E-fisco), `obs-efisco.html`/

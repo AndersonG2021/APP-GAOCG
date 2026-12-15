@@ -518,20 +518,20 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
  * NUNCA anexa no SEI: quem junta a OB no processo é outro setor.
  *
  * - Só entra OB PAGA e assinada (o PDF só sai assinado; antes de paga ela ainda muda).
- * - Linha de base: na 1ª consulta de cada NE, as OBs que já existiam não geram aviso -
- *   ficam em "Anteriores" na página, para o usuário anexar se quiser.
+ * - Lista única (v0.70.0, pedido do usuário): toda OB que não está no app conta no ícone e no
+ *   aviso até ser anexada ou dispensada, inclusive as que já existiam na 1ª consulta da NE.
  * - A consulta troca o contexto da tela de Ordem Bancária no E-fisco, mas não espera
  *   nem pergunta se ela estiver aberta numa aba (pedido do usuário, v0.62.1).
  * ===================================================================== */
+importScripts("obs-comum.js"); // obsForaDoApp_, tiposDosGrupos_, normalizarTipoUnidade_
 const CHAVE_EFISCO_CONFIG_ = "efiscoConfig";        // { ativo, grupos: ["hospital", "upa", "upae_carreta"], intervaloMin }
 const CHAVE_EFISCO_ESTADO_ = "efiscoEstado";        // { situacao, mensagem, ultimaVerificacao, emAndamento, progresso }
 const CHAVE_EFISCO_OBS_ = "efiscoObs";              // { "2026OB095602": { linha do E-fisco + unidade, estado, motivo, recibo... } }
-const CHAVE_EFISCO_NES_VISTAS_ = "efiscoNesVistas"; // { "2026NE000418": epoch da 1ª consulta }
 const ALARME_EFISCO_ = "efisco-obs";
 const URL_EFISCO_ = "https://efisco.sefaz.pe.gov.br/";
 // Netlify desde 2026-11-23: o firewall da SES está bloqueando o github.io (v0.63.5).
 const URL_APP_GAOCG_ = "https://gaocg.netlify.app/";
-const GRUPOS_UNIDADE_EFISCO_ = { hospital: ["HOSPITAL"], upa: ["UPA"], upae_carreta: ["UPAE", "CARRETA"] };
+const ID_AVISO_FORA_DO_APP_ = "efisco-novas-fora-do-app";
 const CONFIG_EFISCO_PADRAO_ = { ativo: true, grupos: [], intervaloMin: 30 };
 const PAUSA_ENTRE_NES_MS_ = 300;
 const DIAS_GUARDAR_RESOLVIDAS_ = 60;
@@ -608,26 +608,19 @@ function atualizarObsEfisco_(alterar) {
   return passo;
 }
 
-function novasParaAviso_(obs) {
-  return Object.values(obs).filter(o => o.estado === "nova" && !o.linhaDeBase);
+async function listarForaDoApp_() {
+  const d = await chrome.storage.local.get(CHAVE_EFISCO_OBS_);
+  return obsForaDoApp_(d[CHAVE_EFISCO_OBS_], await lerConfigEfisco_());
 }
 
 async function atualizarSeloEfisco_() {
-  const d = await chrome.storage.local.get(CHAVE_EFISCO_OBS_);
-  const n = novasParaAviso_(d[CHAVE_EFISCO_OBS_] || {}).length;
+  const n = (await listarForaDoApp_()).length;
   try {
-    await chrome.action.setBadgeBackgroundColor({ color: "#2f7d4a" });
+    await chrome.action.setBadgeBackgroundColor({ color: "#c62828" });
     await chrome.action.setBadgeText({ text: n ? String(n) : "" });
-    await chrome.action.setTitle({ title: "GAOCG Conecta" + (n ? " - " + n + " OB(s) nova(s) do E-fisco" : "") });
+    await chrome.action.setTitle({ title: "GAOCG Conecta" + (n ? " - " + n + " OB(s) fora do app" : "") });
   } catch (e) { /* sem selo não impede nada */ }
-}
-
-function normalizarTipoUnidade_(t) {
-  return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase();
-}
-
-function tiposDosGrupos_(grupos) {
-  return [].concat(...(grupos || []).map(g => GRUPOS_UNIDADE_EFISCO_[g] || []));
+  await enviarAsPaginas_({ type: "GAOCG_TOTAL_OBS", total: n });
 }
 
 /* ---------- documento offscreen (leitor do E-fisco) ---------- */
@@ -647,11 +640,17 @@ async function garantirOffscreen_() {
   await criandoOffscreen_;
 }
 
-async function pedirAoEfisco_(pedido) {
-  await garantirOffscreen_();
-  const resposta = await chrome.runtime.sendMessage(Object.assign({ alvo: "offscreen-efisco" }, pedido));
-  if (!resposta) throw new Error("O leitor do E-fisco não respondeu.");
-  return resposta;
+/** Um pedido por vez: cada um são telas em sequência, e dois juntos trocariam o contexto um do outro no E-fisco. */
+let filaPedidosEfisco_ = Promise.resolve();
+function pedirAoEfisco_(pedido) {
+  const passo = filaPedidosEfisco_.then(async () => {
+    await garantirOffscreen_();
+    const resposta = await chrome.runtime.sendMessage(Object.assign({ alvo: "offscreen-efisco" }, pedido));
+    if (!resposta) throw new Error("O leitor do E-fisco não respondeu.");
+    return resposta;
+  });
+  filaPedidosEfisco_ = passo.catch(() => {});
+  return passo;
 }
 
 /** Abre o leitor para a tarefa e fecha quando nenhuma outra estiver usando. */
@@ -690,8 +689,9 @@ async function verificarObsEfisco_(opcoes) {
     }
     const nes = (lista.dados.nes || []).filter(n => tipos.indexOf(normalizarTipoUnidade_(n.tipo_unidade)) !== -1);
     const noApp = new Set((lista.dados.obs_no_app || []).map(x => String(x).toUpperCase()));
-    const vistas = (await chrome.storage.local.get(CHAVE_EFISCO_NES_VISTAS_))[CHAVE_EFISCO_NES_VISTAS_] || {};
-    const conhecidas = new Set(Object.keys((await chrome.storage.local.get(CHAVE_EFISCO_OBS_))[CHAVE_EFISCO_OBS_] || {}));
+    // A que já foi anexada mas saiu do app (removida do recibo) volta para a lista: só estas são "conhecidas".
+    const conhecidas = new Set(Object.values((await chrome.storage.local.get(CHAVE_EFISCO_OBS_))[CHAVE_EFISCO_OBS_] || {})
+      .filter(o => ["nova", "pendente", "anexando", "dispensada"].indexOf(o.estado) !== -1).map(o => o.numero_ob));
     const achadas = {};
     let consultadas = 0;
     let falha = null;
@@ -702,23 +702,20 @@ async function verificarObsEfisco_(opcoes) {
         let r;
         try { r = await pedirAoEfisco_({ tipo: "LISTAR_OBS_NE", ne: ne.numero_ne }); } catch (e) { r = { ok: false, erro: String(e && e.message ? e.message : e) }; }
         if (!r.ok) { falha = r; break; }
-        const linhaDeBase = !vistas[ne.numero_ne];
         r.dados.forEach(l => {
           if (l.situacao !== "PAGA" || !l.assinado) return;
           if (noApp.has(l.numero_ob) || conhecidas.has(l.numero_ob) || achadas[l.numero_ob]) return;
           achadas[l.numero_ob] = Object.assign({}, l, {
             ne_mae: ne.numero_ne, unidade: ne.unidade, tipo_unidade: ne.tipo_unidade, objeto: ne.objeto,
-            estado: "nova", linhaDeBase: linhaDeBase, achadaEm: Date.now(), atualizadaEm: Date.now()
+            estado: "nova", achadaEm: Date.now(), atualizadaEm: Date.now()
           });
         });
-        vistas[ne.numero_ne] = vistas[ne.numero_ne] || Date.now();
         consultadas++;
         await new Promise(res => setTimeout(res, PAUSA_ENTRE_NES_MS_));
       }
     });
 
     // Grava o que deu para consultar, mesmo que tenha parado no meio.
-    await chrome.storage.local.set({ [CHAVE_EFISCO_NES_VISTAS_]: vistas });
     const limite = Date.now() - DIAS_GUARDAR_RESOLVIDAS_ * 86400000;
     await atualizarObsEfisco_(obs => {
       Object.values(obs).forEach(o => {
@@ -726,12 +723,15 @@ async function verificarObsEfisco_(opcoes) {
         if (noApp.has(o.numero_ob) && (o.estado === "nova" || o.estado === "pendente")) { o.estado = "no_app"; o.atualizadaEm = Date.now(); }
         if (["anexado", "ja_estava", "no_app"].indexOf(o.estado) !== -1 && (o.atualizadaEm || 0) < limite) delete obs[o.numero_ob];
       });
-      Object.keys(achadas).forEach(k => { if (!obs[k]) obs[k] = achadas[k]; });
+      Object.keys(achadas).forEach(k => {
+        if (obs[k] && obs[k].competencia !== undefined) achadas[k].competencia = obs[k].competencia;
+        obs[k] = achadas[k];
+      });
     });
     await atualizarSeloEfisco_();
 
-    const novas = Object.values(achadas).filter(o => !o.linhaDeBase);
-    if (novas.length) await avisarObsNovas_(novas);
+    const novas = Object.values(achadas);
+    if (novas.length) await avisarObsForaDoApp_(novas);
 
     if (falha) {
       await mudarSituacaoEfisco_(falha.semLogin ? "sem_login" : "erro", falha.semLogin ? "Entre no E-fisco neste navegador." : falha.erro);
@@ -747,6 +747,7 @@ async function verificarObsEfisco_(opcoes) {
   } finally {
     verificandoEfisco_ = false;
     await atualizarEstadoEfisco_({ emAndamento: false, progresso: "" });
+    if ((await lerEstadoEfisco_()).situacao === "ok") lerCompetenciasEfisco_().catch(() => {});
   }
 }
 
@@ -754,13 +755,89 @@ function moedaBr_(n) {
   return typeof n === "number" ? n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "";
 }
 
-async function avisarObsNovas_(novas) {
-  const linhas = novas.slice(0, 3).map(o => o.numero_ob + " · " + (o.unidade || o.ne) + " · " + moedaBr_(o.valor));
-  if (novas.length > 3) linhas.push("e mais " + (novas.length - 3) + "...");
-  await notificarEfisco_("efisco-novas-" + Date.now(),
-    novas.length === 1 ? "GAOCG: 1 Ordem Bancária nova no E-fisco" : "GAOCG: " + novas.length + " Ordens Bancárias novas no E-fisco",
-    linhas.join("\n") + "\nQuer anexar no app?",
-    [{ title: "Ver e escolher quais anexar" }]);
+/**
+ * Aviso com o total de OBs fora do app (pedido do usuário, 2026-12-15), até todas serem anexadas ou dispensadas:
+ *  - ao atualizar a tela (F5) do SEI ou do app: cartão na própria página (aviso-obs.js);
+ *  - quando a busca acha OB nova: cartão nas abas do SEI e do app + notificação do Windows, que
+ *    aparece mesmo com o Chrome atrás, mas só se os avisos do Chrome estiverem ligados no sistema.
+ */
+function linhasDoAviso_(lista) {
+  const ordenada = lista.slice().sort((a, b) => String(b.numero_ob).localeCompare(String(a.numero_ob)));
+  const linhas = ordenada.slice(0, 2).map(o => o.numero_ob + " · " + (o.unidade || o.ne) + " · " + moedaBr_(o.valor));
+  if (ordenada.length > 2) linhas.push("e mais " + (ordenada.length - 2) + "...");
+  return linhas;
+}
+
+async function enviarAsPaginas_(mensagem) {
+  try {
+    const abas = await chrome.tabs.query({ url: ["https://sei.pe.gov.br/*"].concat(URLS_APP_GAOCG_) });
+    await Promise.all(abas.map(aba => chrome.tabs.sendMessage(aba.id, mensagem).catch(() => {})));
+  } catch (e) { /* melhor esforço: o número no ícone continua certo */ }
+}
+
+async function avisarObsForaDoApp_(novas) {
+  const total = (await listarForaDoApp_()).length;
+  if (!total) return;
+  const linhas = [novas.length === 1 ? "1 OB nova:" : novas.length + " OBs novas:"].concat(linhasDoAviso_(novas));
+  await enviarAsPaginas_({ type: "GAOCG_AVISO_OBS", total: total, linhas: linhas });
+  // Id fixo, com a anterior apagada antes: salta de novo sem empilhar avisos iguais.
+  try { await chrome.notifications.clear(ID_AVISO_FORA_DO_APP_); } catch (e) { /* não havia */ }
+  await notificarEfisco_(ID_AVISO_FORA_DO_APP_,
+    total === 1 ? "GAOCG: 1 OB ainda não está no app" : "GAOCG: " + total + " OBs ainda não estão no app",
+    linhas.join("\n"), [{ title: "Ver e escolher quais anexar" }]);
+}
+
+/** Pedidos do aviso-obs.js (páginas do SEI e do app). */
+chrome.runtime.onMessage.addListener((mensagem, remetente) => {
+  if (!mensagem || remetente.id !== chrome.runtime.id || !remetente.tab) return false;
+  if (mensagem.type === "GAOCG_VER_OBS") abrirListaObsEfisco_().catch(() => {});
+  if (mensagem.type === "GAOCG_TELA_ATUALIZADA") {
+    listarForaDoApp_()
+      .then(fora => fora.length && chrome.tabs.sendMessage(remetente.tab.id, { type: "GAOCG_AVISO_OBS", total: fora.length, linhas: linhasDoAviso_(fora) }))
+      .catch(() => {});
+  }
+  return false;
+});
+
+/* ---------- competência (lida no PDF da OB, dentro do navegador) ---------- */
+let lendoCompetencias_ = false;
+
+/**
+ * A lista do E-fisco não traz a competência. Para cada OB fora do app ainda não lida, baixa o PDF e lê
+ * a competência (pdf-ob.js, no documento offscreen): nada sai do navegador. Uma OB por vez (~4 s);
+ * para quando começa uma busca ou anexação, que a retoma no fim. competencia "" = não identificada.
+ */
+async function lerCompetenciasEfisco_() {
+  if (lendoCompetencias_) return;
+  lendoCompetencias_ = true;
+  const tentadas = new Set();
+  try {
+    await comLeitorEfisco_(async () => {
+      for (;;) {
+        if (verificandoEfisco_ || anexandoEfisco_) return;
+        const ob = (await listarForaDoApp_())
+          .sort((a, b) => String(b.numero_ob).localeCompare(String(a.numero_ob)))
+          .find(o => o.competencia === undefined && !tentadas.has(o.numero_ob));
+        if (!ob) return;
+        tentadas.add(ob.numero_ob);
+        let r;
+        try { r = await pedirAoEfisco_({ tipo: "LER_COMPETENCIA_OB", ne: ob.ne || ob.ne_mae, numeroOb: ob.numero_ob }); }
+        catch (e) { r = { ok: false }; }
+        if (!r.ok && r.semLogin) { await mudarSituacaoEfisco_("sem_login", "Entre no E-fisco neste navegador."); return; }
+        await atualizarObsEfisco_(obs => {
+          const o = obs[ob.numero_ob];
+          if (!o) return;
+          if (r.ok) { o.competencia = r.dados; return; }
+          // Falha passageira: tenta de novo nas próximas buscas, até 3 vezes.
+          o.falhasCompetencia = (o.falhasCompetencia || 0) + 1;
+          if (o.falhasCompetencia >= 3) o.competencia = "";
+        });
+        await new Promise(res => setTimeout(res, PAUSA_ENTRE_NES_MS_));
+      }
+    });
+  } finally {
+    lendoCompetencias_ = false;
+  }
 }
 
 /* ---------- anexação no app (nunca no SEI) ---------- */
@@ -819,6 +896,7 @@ async function anexarObsEfisco_(numeros) {
     // OB que não chegou a ser tentada (parou no meio) volta para "nova".
     await atualizarObsEfisco_(obs => Object.values(obs).forEach(o => { if (o.estado === "anexando") o.estado = "nova"; }));
     await atualizarSeloEfisco_();
+    if ((await lerEstadoEfisco_()).situacao === "ok") lerCompetenciasEfisco_().catch(() => {});
   }
   return { ok: true, resultados: resultados };
 }
@@ -877,7 +955,7 @@ chrome.notifications.onClicked.addListener(aoClicarNotificacaoEfisco_);
 chrome.notifications.onButtonClicked.addListener(id => aoClicarNotificacaoEfisco_(id));
 
 chrome.storage.onChanged.addListener((mudancas, area) => {
-  if (area === "local" && mudancas[CHAVE_EFISCO_CONFIG_]) configurarAlarmeEfisco_();
+  if (area === "local" && mudancas[CHAVE_EFISCO_CONFIG_]) { configurarAlarmeEfisco_(); atualizarSeloEfisco_(); }
 });
 chrome.runtime.onInstalled.addListener(() => { configurarAlarmeEfisco_(); atualizarSeloEfisco_(); });
 chrome.runtime.onStartup.addListener(() => { configurarAlarmeEfisco_(); atualizarSeloEfisco_(); });

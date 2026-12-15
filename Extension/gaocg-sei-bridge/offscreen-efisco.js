@@ -166,13 +166,24 @@ async function baixarPdfOb_(numeroNe, numeroOb) {
     if (/inatividade\s+excedido/i.test(html)) throw new SemLoginEfisco_("Sessão do E-fisco vencida.");
     throw new Error("O E-fisco não devolveu o PDF da OB " + numeroOb + ".");
   }
+  return buffer;
+}
+
+async function pdfOb64_(numeroNe, numeroOb) {
+  const buffer = await baixarPdfOb_(numeroNe, numeroOb);
   return { base64: paraBase64_(buffer), tamanho: buffer.byteLength };
+}
+
+/** "set.26", ou "" quando a observação da OB não diz a competência (pdf-ob.js). */
+async function lerCompetenciaOb_(numeroNe, numeroOb) {
+  return competenciaDoTextoOb_(await textoDoPdfOb_(await baixarPdfOb_(numeroNe, numeroOb)));
 }
 
 chrome.runtime.onMessage.addListener((mensagem, remetente, responder) => {
   if (!mensagem || mensagem.alvo !== "offscreen-efisco" || remetente.id !== chrome.runtime.id) return false;
   const tarefa = mensagem.tipo === "LISTAR_OBS_NE" ? listarObsDaNe_(mensagem.ne)
-    : mensagem.tipo === "BAIXAR_PDF_OB" ? baixarPdfOb_(mensagem.ne, mensagem.numeroOb)
+    : mensagem.tipo === "BAIXAR_PDF_OB" ? pdfOb64_(mensagem.ne, mensagem.numeroOb)
+    : mensagem.tipo === "LER_COMPETENCIA_OB" ? lerCompetenciaOb_(mensagem.ne, mensagem.numeroOb)
     : Promise.reject(new Error("Pedido desconhecido."));
   tarefa
     .then(dados => responder({ ok: true, dados: dados }))

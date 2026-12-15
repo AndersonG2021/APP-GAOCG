@@ -97,7 +97,7 @@ async function mostrarEfisco_() {
   const config = await lerConfigEfisco_();
   const d = await chrome.storage.local.get([CHAVE_EFISCO_ESTADO_, CHAVE_EFISCO_OBS_]);
   const estado = d[CHAVE_EFISCO_ESTADO_] || {};
-  const novas = Object.values(d[CHAVE_EFISCO_OBS_] || {}).filter(o => o.estado === "nova" && !o.linhaDeBase).length;
+  const fora = obsForaDoApp_(d[CHAVE_EFISCO_OBS_], config).length;
 
   const status = document.getElementById("statusEfisco");
   const botao = document.getElementById("btnEfisco");
@@ -124,7 +124,7 @@ async function mostrarEfisco_() {
   situacao.className = "situacao-efisco" + (alerta && !estado.emAndamento ? " alerta" : "");
 
   document.getElementById("btnBuscarEfisco").disabled = !!estado.emAndamento;
-  document.getElementById("btnVerEfisco").textContent = novas ? "Ver OBs (" + novas + " nova" + (novas > 1 ? "s" : "") + ")" : "Ver OBs";
+  document.getElementById("btnVerEfisco").textContent = fora ? "Ver OBs (" + fora + " fora do app)" : "Ver OBs";
 }
 
 document.getElementById("btnEfisco").addEventListener("click", async () => {

@@ -23,6 +23,7 @@
     th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #eee; vertical-align: top; }
     th { background: #fafafa; font-weight: 600; white-space: nowrap; }
     td.valor { text-align: right; white-space: nowrap; }
+    td.apagado { color: var(--suave); }
     td.motivo { color: #8a4b00; max-width: 380px; }
     td.ok { color: var(--verde); }
     .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -52,37 +53,15 @@
       </div>
     </div>
 
-    <section id="secNovas">
-      <header>
-        <h2>Novas <span id="qtdNovas"></span></h2>
-        <div class="acoes">
-          <button type="button" id="btnAnexarNovas">Anexar no app as marcadas</button>
-          <button type="button" class="secundario" id="btnDispensarNovas">Dispensar as marcadas</button>
-        </div>
-      </header>
-      <div id="listaNovas"></div>
-    </section>
-
-    <section id="secPendentes">
-      <header>
-        <h2>Não deu para anexar <span id="qtdPendentes"></span></h2>
-        <div class="acoes">
-          <button type="button" id="btnAnexarPendentes">Tentar de novo as marcadas</button>
-          <button type="button" class="secundario" id="btnDispensarPendentes">Dispensar as marcadas</button>
-        </div>
-      </header>
-      <div id="listaPendentes"></div>
-    </section>
-
     <section>
-      <details id="detAnteriores">
-        <summary>Anteriores, que já existiam na 1ª busca e ainda não estão no app <span id="qtdAnteriores"></span></summary>
-        <div class="acoes" style="padding: 0 12px 10px">
-          <button type="button" id="btnAnexarAnteriores">Anexar no app as marcadas</button>
-          <button type="button" class="secundario" id="btnDispensarAnteriores">Dispensar as marcadas</button>
+      <header>
+        <h2>OBs não anexadas no app <span id="qtdFora"></span></h2>
+        <div class="acoes">
+          <button type="button" id="btnAnexarFora">Anexar no app as marcadas</button>
+          <button type="button" class="secundario" id="btnDispensarFora">Dispensar as marcadas</button>
         </div>
-        <div id="listaAnteriores"></div>
-      </details>
+      </header>
+      <div id="listaFora"></div>
     </section>
 
     <section>
@@ -102,6 +81,7 @@
       </details>
     </section>
   </main>
+  <script src="obs-comum.js"></script>
   <script src="obs-efisco.js"></script>
 </body>
 </html>

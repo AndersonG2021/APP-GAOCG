@@ -1,11 +1,12 @@
 /**
  * Página "Ordens Bancárias do E-fisco" (2026-11-19, pedido do usuário): onde o usuário vê
- * as OBs novas que a extensão achou e escolhe quais anexar no app. Quem faz o trabalho é o
+ * as OBs que ainda não estão no app e escolhe quais anexar no app. Quem faz o trabalho é o
  * background.js (EFISCO_*); esta página só mostra o que está no chrome.storage.local e
  * se redesenha sozinha quando ele muda.
  */
 const CHAVE_OBS_ = "efiscoObs";
 const CHAVE_ESTADO_ = "efiscoEstado";
+const CHAVE_CONFIG_ = "efiscoConfig";
 
 const $ = id => document.getElementById(id);
 
@@ -30,13 +31,20 @@ function el_(tag, props, filhos) {
   return e;
 }
 
+/** "set.26" lido no PDF da OB; "" = a OB não diz; sem valor = ainda não foi lida. */
+function celulaCompetencia_(o) {
+  if (o.competencia) return el_("td", { textContent: o.competencia });
+  const emLeitura = o.competencia === undefined && (o.estado === "nova" || o.estado === "pendente" || o.estado === "anexando");
+  return el_("td", { className: "apagado", textContent: o.competencia === "" ? "Não identificada" : emLeitura ? "Aguardando leitura" : "-" });
+}
+
 /** O que o usuário marcou/desmarcou, para não perder quando a lista se redesenha (storage mudou). */
 const escolhas_ = {};
 
 /** Tabela com caixa de marcar por OB (marcavel) e colunas extras de resultado. */
 function tabela_(obs, opcoes) {
   if (!obs.length) return el_("p", { className: "vazio", textContent: opcoes.vazio });
-  const cab = ["OB", "Data", "Valor", "Unidade", "NE", "Objeto"].concat(opcoes.colunasExtras || []);
+  const cab = ["OB", "Data", "Competência", "Valor", "Unidade", "NE", "Objeto"].concat(opcoes.colunasExtras || []);
   const thead = el_("thead", {}, [el_("tr", {}, [
     opcoes.marcavel ? el_("th", {}, [el_("input", { type: "checkbox", checked: !!opcoes.marcado, title: "Marcar todas", onchange: e => {
       e.target.closest("table").querySelectorAll("tbody input[type=checkbox]").forEach(c => { c.checked = e.target.checked; escolhas_[c.value] = c.checked; });
@@ -53,6 +61,7 @@ function tabela_(obs, opcoes) {
     linha.append(
       el_("td", { textContent: o.numero_ob }),
       el_("td", { textContent: o.data || "" }),
+      celulaCompetencia_(o),
       el_("td", { className: "valor", textContent: moeda_(o.valor) }),
       el_("td", { textContent: (o.unidade || "-") + (o.tipo_unidade ? " (" + o.tipo_unidade + ")" : "") }),
       el_("td", { textContent: o.ne || o.ne_mae || "" }),
@@ -86,38 +95,33 @@ function textoSituacao_(estado, emAndamento) {
 }
 
 async function desenhar_() {
-  const d = await chrome.storage.local.get([CHAVE_OBS_, CHAVE_ESTADO_]);
+  const d = await chrome.storage.local.get([CHAVE_OBS_, CHAVE_ESTADO_, CHAVE_CONFIG_]);
   const obs = Object.values(d[CHAVE_OBS_] || {}).sort((a, b) => chaveData_(b.data) - chaveData_(a.data) || String(b.numero_ob).localeCompare(a.numero_ob));
   const estado = d[CHAVE_ESTADO_] || {};
   const ocupado = !!estado.emAndamento || obs.some(o => o.estado === "anexando");
   $("situacao").textContent = textoSituacao_(estado, !!estado.emAndamento);
 
-  const novas = obs.filter(o => (o.estado === "nova" || o.estado === "anexando") && !o.linhaDeBase);
-  const anteriores = obs.filter(o => (o.estado === "nova" || o.estado === "anexando") && o.linhaDeBase);
-  const pendentes = obs.filter(o => o.estado === "pendente");
+  const fora = obsForaDoApp_(d[CHAVE_OBS_], d[CHAVE_CONFIG_])
+    .sort((a, b) => chaveData_(b.data) - chaveData_(a.data) || String(b.numero_ob).localeCompare(a.numero_ob));
   const resolvidas = obs.filter(o => o.estado === "anexado" || o.estado === "ja_estava")
     .sort((a, b) => (b.atualizadaEm || 0) - (a.atualizadaEm || 0)).slice(0, 50);
   const dispensadas = obs.filter(o => o.estado === "dispensada");
 
-  $("listaNovas").replaceChildren(tabela_(novas, { marcavel: true, marcado: true, vazio: "Nenhuma OB nova." }));
-  $("listaPendentes").replaceChildren(tabela_(pendentes, {
-    marcavel: true, marcado: false, vazio: "Nada pendente.", colunasExtras: ["Motivo"],
-    celulasExtras: o => [el_("td", { className: "motivo", textContent: o.motivo || "" })]
+  const comMotivo = fora.some(o => o.motivo);
+  $("listaFora").replaceChildren(tabela_(fora, {
+    marcavel: true, marcado: false, vazio: "Nenhuma OB fora do app.", colunasExtras: comMotivo ? ["Por que não deu para anexar"] : [],
+    celulasExtras: o => comMotivo ? [el_("td", { className: "motivo", textContent: o.motivo || "" })] : []
   }));
-  $("listaAnteriores").replaceChildren(tabela_(anteriores, { marcavel: true, marcado: false, vazio: "Nenhuma." }));
   $("listaResolvidas").replaceChildren(tabela_(resolvidas, {
     vazio: "Nenhuma ainda.", colunasExtras: ["Recibo"],
     celulasExtras: o => [el_("td", { className: "ok", textContent: (o.estado === "ja_estava" ? "Já estava no recibo " : "Recibo ") + (o.recibo_id || "") + (o.recibo_descricao ? " - " + o.recibo_descricao : "") })]
   }));
   $("listaDispensadas").replaceChildren(tabela_(dispensadas, { marcavel: true, marcado: false, vazio: "Nenhuma." }));
 
-  contagem_("qtdNovas", novas.length);
-  contagem_("qtdPendentes", pendentes.length);
-  contagem_("qtdAnteriores", anteriores.length);
+  contagem_("qtdFora", fora.length);
   contagem_("qtdResolvidas", resolvidas.length);
   contagem_("qtdDispensadas", dispensadas.length);
-  $("secPendentes").hidden = !pendentes.length;
-  ["btnBuscar", "btnAnexarNovas", "btnAnexarPendentes", "btnAnexarAnteriores"].forEach(id => { $(id).disabled = ocupado; });
+  ["btnBuscar", "btnAnexarFora"].forEach(id => { $(id).disabled = ocupado; });
 }
 
 /** Caixa de aviso no topo (resultado da anexação ou erro), com botão Fechar. */
@@ -146,7 +150,7 @@ async function anexar_(numeros) {
   const jaEstavam = r.resultados.filter(x => x.estado === "ja_estava").length;
   const pendentes = r.resultados.filter(x => x.estado === "pendente").length;
   mostrarCaixa_([anexadas ? anexadas + " anexada(s) no app" : "", jaEstavam ? jaEstavam + " já estava(m) no app" : "",
-    pendentes ? pendentes + " não deu para anexar (veja o motivo em \"Não deu para anexar\")" : ""].filter(Boolean).join(", ") + ".", !pendentes);
+    pendentes ? pendentes + " não deu para anexar (veja o motivo na lista)" : ""].filter(Boolean).join(", ") + ".", !pendentes);
 }
 
 async function buscar_() {
@@ -155,15 +159,11 @@ async function buscar_() {
 }
 
 $("btnBuscar").addEventListener("click", buscar_);
-$("btnAnexarNovas").addEventListener("click", () => anexar_(marcadas_("listaNovas")));
-$("btnAnexarPendentes").addEventListener("click", () => anexar_(marcadas_("listaPendentes")));
-$("btnAnexarAnteriores").addEventListener("click", () => anexar_(marcadas_("listaAnteriores")));
-$("btnDispensarNovas").addEventListener("click", () => enviar_({ type: "EFISCO_DISPENSAR", numeros: marcadas_("listaNovas") }));
-$("btnDispensarPendentes").addEventListener("click", () => enviar_({ type: "EFISCO_DISPENSAR", numeros: marcadas_("listaPendentes") }));
-$("btnDispensarAnteriores").addEventListener("click", () => enviar_({ type: "EFISCO_DISPENSAR", numeros: marcadas_("listaAnteriores") }));
+$("btnAnexarFora").addEventListener("click", () => anexar_(marcadas_("listaFora")));
+$("btnDispensarFora").addEventListener("click", () => enviar_({ type: "EFISCO_DISPENSAR", numeros: marcadas_("listaFora") }));
 $("btnRestaurar").addEventListener("click", () => enviar_({ type: "EFISCO_DISPENSAR", numeros: marcadas_("listaDispensadas"), restaurar: true }));
 
 chrome.storage.onChanged.addListener((mudancas, area) => {
-  if (area === "local" && (mudancas[CHAVE_OBS_] || mudancas[CHAVE_ESTADO_])) desenhar_();
+  if (area === "local" && (mudancas[CHAVE_OBS_] || mudancas[CHAVE_ESTADO_] || mudancas[CHAVE_CONFIG_])) desenhar_();
 });
 desenhar_();
