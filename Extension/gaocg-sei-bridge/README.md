@@ -20,6 +20,25 @@ Não existe servidor intermediário: a extensão fala diretamente com a aba do
 navegador que já está autenticada no SEI. Só funciona no mesmo navegador, com
 o SEI aberto e logado.
 
+## Fila de SOFs em segundo plano (v0.72.0)
+
+O modal "Nova SOF" do app manda a SOF pronta para a fila da extensão, que cria o processo (se for
+novo), o documento e o texto sem trocar a tela de ninguém. A assinatura continua manual.
+
+- `fila-background.js` guarda a fila em `chrome.storage.local` e roda uma SOF por vez, cada uma numa
+  aba aberta por trás (`#gaocgFila`) e fechada no fim. Alarme de 1 minuto: 3 minutos sem notícia da
+  aba = parou.
+- `fila-sof.js` roda nessa aba e usa as telas do próprio SEI numa janela invisível (técnica da
+  criação em lote do SEI Monitor): processo novo ou pesquisa do existente, com conferência do número,
+  "Incluir Documento", Restrito/Controle Interno, editor, texto e Salvar.
+- **Nunca duplica:** antes de cada "salvar" o item é marcado como enviado. Se o SEI não confirma, a
+  situação vira "Confira no SEI" e só a pessoa, no app, manda criar de novo. O que já foi criado é
+  reaproveitado ao tentar de novo.
+- O processo e o número da SOF são gravados no app pela extensão (`atualizarSof`, com a sessão do
+  app). Sem sessão, o próprio app grava ao consultar a fila.
+- Sem login no SEI a fila pausa e o app pede para entrar. A extensão não digita senha nem troca a
+  unidade: o processo novo nasce na unidade em que o SEI estiver.
+
 ## Reforços do SEI em segundo plano (v0.71.0)
 
 Na aba Notas de Empenho do app, "Buscar reforços no SEI" (NEs filtradas) ou "Buscar no SEI" (uma NE)

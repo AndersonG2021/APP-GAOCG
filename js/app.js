@@ -1255,6 +1255,7 @@ const App = (function () {
   };
 
   function mostrarTelaLogin() {
+    FilaSei.esconder();
     document.getElementById('appShell').classList.add('oculto');
     document.getElementById('telaLogin').classList.remove('oculto');
   }
@@ -1272,6 +1273,7 @@ const App = (function () {
     if (usuario.precisaTrocarSenha) return;
     navegarPara(telaInicial_());
     preCarregarAbas_();
+    FilaSei.acompanhar(); // SOFs que a extensão ainda está criando no SEI, de antes de recarregar a página
   }
 
   /**

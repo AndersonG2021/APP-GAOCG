@@ -107,7 +107,8 @@ async function agendarEnvioEAbrirPesquisa_(numeroProcesso, documento) {
     // do canto superior existe em QUALQUER tela do SEI (Controle de Processos
     // inclusive), então abrir uma aba nova só para pesquisar era desperdício -
     // observação do usuário no 7º teste.
-    const tabs = await chrome.tabs.query({ url: SEI_TAB_URL_PATTERN });
+    const daFila = ((await lerFila_()).ativo || {}).abaId; // aba por trás (fila-background.js): não é do usuário
+    const tabs = (await chrome.tabs.query({ url: SEI_TAB_URL_PATTERN })).filter(t => t.id !== daFila);
     const aba = tabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
     if (aba) {
       await chrome.tabs.update(aba.id, { active: true });
@@ -463,6 +464,12 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
         return;
       }
 
+      const daFila = message && await pedidoDaFila_(message);
+      if (daFila) {
+        sendResponse(daFila);
+        return;
+      }
+
       if (!message || message.type !== "ENVIAR_DOCUMENTO") {
         sendResponse({ ok: false, erro: "Tipo de mensagem não suportado." });
         return;
@@ -607,6 +614,7 @@ async function anexarReforcoSei_(idDocumento) {
  * - A consulta troca o contexto da tela de Ordem Bancária no E-fisco, mas não espera
  *   nem pergunta se ela estiver aberta numa aba (pedido do usuário, v0.62.1).
  * ===================================================================== */
+importScripts("fila-background.js"); // lerFila_, pedidoDaFila_ (SOFs em segundo plano)
 importScripts("obs-comum.js"); // obsForaDoApp_, tiposDosGrupos_, normalizarTipoUnidade_
 const CHAVE_EFISCO_CONFIG_ = "efiscoConfig";        // { ativo, grupos: ["hospital", "upa", "upae_carreta"], intervaloMin }
 const CHAVE_EFISCO_ESTADO_ = "efiscoEstado";        // { situacao, mensagem, ultimaVerificacao, emAndamento, progresso }

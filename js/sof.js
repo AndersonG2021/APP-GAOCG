@@ -150,7 +150,7 @@ const TelaSof = (function () {
     UI.ligarBuscaAutomatica('sofBusca', aplicarFiltros_);
     document.getElementById('btnNovoSof').addEventListener('click', async function () {
       this.disabled = true;
-      try { await abrirFormulario(); } finally { this.disabled = false; }
+      try { await SofRapida.abrir(unidades); } finally { this.disabled = false; }
     });
     document.getElementById('btnGerarRelatorioSof').addEventListener('click', abrirGerarRelatorio);
     document.getElementById('btnModoSelecaoLoteSof').addEventListener('click', () => alternarModoSelecaoLote_());
@@ -1111,8 +1111,8 @@ const TelaSof = (function () {
    * Parcela Mensal cheia; o mês de início (se não começar no dia 1) e o mês
    * de fim (se não terminar no fim do mês) recebem só a fração proporcional
    * aos dias do período dentro daquele mês, sobre um padrão FIXO de 30 dias
-   * por mês (28 pra fevereiro, sempre - não é o calendário real, é a regra
-   * que o usuário pediu). Ex.: parcela 100, período 01/01 a 15/03 -> Jan=100,
+   * por mês, inclusive fevereiro (não é o calendário real, é a regra que o
+   * usuário pediu). Ex.: parcela 100, período 01/01 a 15/03 -> Jan=100,
    * Fev=100, Mar=(100/30)*15=50.
    *
    * "SEMPRE recalcular tudo" foi escolha explícita do usuário (sessão
@@ -1128,12 +1128,13 @@ const TelaSof = (function () {
    * cancelam os dois ajustes entre si (não existe "primeiro" x "último"
    * distintos nesse caso) e o valor sai intacto, de propósito.
    */
-  // 30 dias fixos pra TODO mês, 28 só pra fevereiro - NÃO é o calendário real
-  // (março/maio/etc. têm 31 de verdade). Regra explícita do usuário (padrão
-  // de contagem "comercial", comum em cálculo financeiro por parcela mensal).
-  var DIAS_PADRAO_MES_ = [30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30];
+  // 30 dias fixos pra TODO mês - NÃO é o calendário real (padrão de contagem
+  // "comercial"). Fevereiro contava 28 até 2026-12-17, quando o usuário pediu 30 também.
+  // O último dia do calendário (28/29/30/31) fecha o mês inteiro.
+  const DIAS_PADRAO_MES_ = 30;
 
-  function calcularCronogramaProporcional_(periodoInicioIso, periodoFimIso, parcelaMensal) {
+  /** `semAjusteCentavos`: Investimento não leva o +1/-1 centavo do primeiro e do último mês (usuário, 2026-12-17). */
+  function calcularCronogramaProporcional_(periodoInicioIso, periodoFimIso, parcelaMensal, semAjusteCentavos) {
     if (!periodoInicioIso || !periodoFimIso || !parcelaMensal) return null;
     const inicio = new Date(periodoInicioIso + 'T00:00:00');
     const fim = new Date(periodoFimIso + 'T00:00:00');
@@ -1146,16 +1147,18 @@ const TelaSof = (function () {
     // trava o navegador num loop enorme.
     for (let seguranca = 0; cursor <= cursorFim && seguranca < 120; seguranca++) {
       const mesNumero = cursor.getMonth() + 1;
-      const diasNoMes = DIAS_PADRAO_MES_[cursor.getMonth()];
+      const diasNoMes = DIAS_PADRAO_MES_;
+      const ultimoDiaReal = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
       const ehMesInicio = cursor.getFullYear() === inicio.getFullYear() && cursor.getMonth() === inicio.getMonth();
       const ehMesFim = cursor.getFullYear() === fim.getFullYear() && cursor.getMonth() === fim.getMonth();
-      const diaInicioEfetivo = ehMesInicio ? inicio.getDate() : 1;
-      const diaFimEfetivo = ehMesFim ? Math.min(fim.getDate(), diasNoMes) : diasNoMes;
+      const diaInicioEfetivo = ehMesInicio ? Math.min(inicio.getDate(), diasNoMes) : 1;
+      const diaFimEfetivo = ehMesFim && fim.getDate() < ultimoDiaReal ? Math.min(fim.getDate(), diasNoMes) : diasNoMes;
       const diasUsados = Math.max(0, diaFimEfetivo - diaInicioEfetivo + 1);
       cronograma[mesNumero] = Math.round((parcelaMensal / diasNoMes) * diasUsados * 100) / 100;
       cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
     }
 
+    if (semAjusteCentavos) return cronograma;
     // Regra do setor: +1 centavo no primeiro mês, -1 centavo no último (ver
     // comentário do JSDoc acima). Sequencial na mesma chave quando início e
     // fim caem no mesmo mês - os dois ajustes se cancelam.
@@ -1174,7 +1177,7 @@ const TelaSof = (function () {
     if (!periodoInicio || !periodoFim) return;
     document.querySelectorAll('#sofFontesContainer .linha-fonte-cronograma').forEach(linha => {
       const parcela = UI.parseValorBr(linha.querySelector('.linha-fonte-parcela').value);
-      const cronograma = calcularCronogramaProporcional_(periodoInicio, periodoFim, parcela);
+      const cronograma = calcularCronogramaProporcional_(periodoInicio, periodoFim, parcela, document.getElementById('sofTipoSof').value === 'Investimento');
       if (!cronograma) return;
       linha.querySelectorAll('.linha-fonte-mes').forEach(input => {
         const mes = Number(input.dataset.mes);
@@ -2576,5 +2579,25 @@ const TelaSof = (function () {
 </html>`;
   }
 
-  return { render, preCarregar };
+  /** Chamada quando a fila do SEI muda uma SOF (js/fila-sei.js): atualiza a lista, se ela estiver na tela. */
+  async function recarregarSeVisivel() {
+    CacheAbas.invalidar('sof');
+    if (document.getElementById('listaSof')) await carregar();
+  }
+
+  return {
+    render, preCarregar, recarregarSeVisivel,
+    // Usado por js/sof-rapida.js (modal "Nova SOF" enxuto): as regras ficam num lugar só.
+    interno: {
+      OPCOES_FONTE, OPCOES_SOF_TIPO, OPCOES_SEI_SOLICITACAO,
+      resolverAcaoSubacaoGd: resolverAcaoSubacaoGd_,
+      calcularCronograma: calcularCronogramaProporcional_,
+      montarDocumento: montarDocumentoSeiHtml_,
+      textoParaHtml: objetoDespesaParaHtml_,
+      htmlParaTexto: serializarObjetoDespesa_,
+      gerarChave: gerarChaveIdempotencia_,
+      buscarNumeroSof: iniciarBuscaAutomaticaNumeroSof_,
+      formularioCompleto: () => abrirFormulario()
+    }
+  };
 })();

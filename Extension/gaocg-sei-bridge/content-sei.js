@@ -92,6 +92,14 @@ const VALIDADE_PENDENTE_MS_ = 15 * 60 * 1000;
 let vigilanciaAtiva_ = false;
 
 /**
+ * Fila de SOFs em segundo plano (v0.72.0, fila-sof.js). Na aba que a fila abre por trás, os
+ * comportamentos automáticos deste arquivo ficam desligados (um envio pendente de outra tela
+ * entraria no documento errado) e as buscas olham só a janela invisível, nunca a página em volta.
+ */
+let abaDaFila_ = location.hash === "#gaocgFila";
+let janelaBusca_ = null;
+
+/**
  * BUG CORRIGIDO (3º teste real, 2026-08-10): a vigilância era disparada UMA vez,
  * no carregamento da página. Na prática a sequência é:
  *
@@ -109,7 +117,7 @@ let vigilanciaAtiva_ = false;
  * o comentário sobre Temporal Dead Zone lá.
  */
 function iniciarVigilancia_() {
-  if (vigilanciaAtiva_) return;
+  if (vigilanciaAtiva_ || abaDaFila_) return;
   vigilanciaAtiva_ = true;
   vigiarEditorParaConteudoPendente_()
     .catch(() => {})
@@ -120,6 +128,10 @@ function iniciarVigilancia_() {
 
 /** Documento do topo + todos os iframes de mesma origem (recursivo). */
 function documentosDisponiveis_(doc) {
+  if (!doc && janelaBusca_) {
+    doc = janelaBusca_.contentDocument;
+    if (!doc) return [];
+  }
   doc = doc || document;
   const lista = [doc];
   for (const frame of Array.from(doc.querySelectorAll("iframe, frame"))) {
@@ -5001,11 +5013,11 @@ if (window.top === window) {
 
   // Se a extensão pediu para abrir um processo pela pesquisa, é nesta carga de
   // página que isso acontece.
-  tentarPesquisarProcesso_();
+  if (!abaDaFila_) tentarPesquisarProcesso_();
 
   // E se havia um envio esperando o processo abrir, ele é retomado sozinho aqui
   // - sem exigir um segundo clique no GAOCG.
-  retomarEnvioPendente_();
+  if (!abaDaFila_) retomarEnvioPendente_();
 
   // Marca que a página está saindo, para não abrir mensagem que morreria no
   // meio do caminho (ver paginaSaindo_).

@@ -43,7 +43,7 @@ const SeiBridge = (function () {
   const ID_LOJA_ = 'jpnlbheeohpelghadckfnlbpeekdobhg';
   const CHAVE_ID_LOCAL_ = 'gaocg_sei_extension_id';
   let idQueRespondeu_ = '';
-  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.71.0 ou mais nova.';
+  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.72.0 ou mais nova.';
 
   /** IDs a tentar, em ordem: o do localStorage, o último que respondeu, o da loja e o fixo da pasta. */
   function idsExtensao_() {
@@ -234,6 +234,64 @@ const SeiBridge = (function () {
     hipoteseLegal: 'Controle Interno'
   };
 
+  /** Processo novo de SOF no SEI, igual ao 2300000296.000078/2026-71 (print do usuário, 2026-12-16). */
+  const PADRAO_PROCESSO_NOVO = { tipo: 'Contrato: Prestação de Serviço', assunto: '092', hipoteseLegal: 'Controle Interno' };
+
+  /** O documento da SOF no formato que a extensão recebe (envio na tela e fila em segundo plano). */
+  function documentoDaSof_(sof, htmlCompleto) {
+    return Object.assign({}, PADRAO_DOCUMENTO_SOF_, {
+      tipo: 'sof',
+      numero: sof.sof_numero ? ('SOF ' + sof.sof_numero) : String(sof.id || ''),
+      descricaoEspecificacao: sof.objeto || '',
+      observacoes: sof.observacao || '',
+      conteudoHtml: prepararHtmlParaEditor_(htmlCompleto),
+      // O SEI numera cada nova SOF sozinho (ex.: "173/2026") e entrega o
+      // modelo já com esse número - que só existe no momento da criação,
+      // então o app não tem como saber antes. A extensão lê o número do
+      // modelo e troca ESTE valor por ele no documento, para o que fica no
+      // processo sair com a numeração oficial do SEI.
+      marcadorNumeroSof: sof.sof_numero || '',
+      autoEnviar: true
+    });
+  }
+
+  /* ---- Fila em segundo plano (extensão 0.72.0, 2026-12-17) ---- */
+
+  /** 'ok' | 'antiga' (extensão sem a fila) | 'ausente'. */
+  async function situacaoDaFila() {
+    if (!extensaoDisponivel()) return 'ausente';
+    try {
+      return (await enviarMensagem_({ type: 'FILA_SOF_CONSULTAR' }, 8000)).ok ? 'ok' : 'antiga';
+    } catch (e) {
+      return e.message === ERRO_EXTENSAO_ANTIGA_ ? 'antiga' : 'ausente';
+    }
+  }
+
+  /** { sof, html, rotulo, especificacao (só para processo novo), mesmoDe (SOF cujo processo novo será usado) }. */
+  async function filaAdicionar(p) {
+    try {
+      return await enviarMensagem_({
+        type: 'FILA_SOF_ADICIONAR',
+        item: {
+          sofId: String(p.sof.id), rotulo: p.rotulo, numeroProcesso: p.sof.sei || '', mesmoDe: p.mesmoDe || '',
+          processoNovo: p.especificacao ? Object.assign({ especificacao: p.especificacao }, PADRAO_PROCESSO_NOVO) : null,
+          documento: documentoDaSof_(p.sof, p.html)
+        }
+      });
+    } catch (e) { return { ok: false, erro: e.message }; }
+  }
+
+  async function filaConsultar() {
+    if (!extensaoDisponivel()) return { ok: false };
+    try { return await enviarMensagem_({ type: 'FILA_SOF_CONSULTAR' }, 8000); }
+    catch (e) { return { ok: false, tentarDeNovo: /não respondeu/.test(e.message) }; }
+  }
+
+  async function filaAcao(sofId, acao, valor) {
+    try { return await enviarMensagem_({ type: 'FILA_SOF_ACAO', sofId, acao, valor: valor || '' }, 15000); }
+    catch (e) { return { ok: false, erro: e.message }; }
+  }
+
   /**
    * Envia a SOF para o SEI. `htmlCompleto` é o retorno de
    * montarDocumentoSeiHtml_ (js/sof.js) - reaproveitado exatamente como está,
@@ -259,20 +317,7 @@ const SeiBridge = (function () {
       const resposta = await enviarMensagem_({
         type: 'ENVIAR_DOCUMENTO',
         numeroProcesso: sof.sei,
-        documento: Object.assign({}, PADRAO_DOCUMENTO_SOF_, {
-          tipo: 'sof',
-          numero: sof.sof_numero ? ('SOF ' + sof.sof_numero) : String(sof.id || ''),
-          descricaoEspecificacao: sof.objeto || '',
-          observacoes: sof.observacao || '',
-          conteudoHtml: prepararHtmlParaEditor_(htmlCompleto),
-          // O SEI numera cada nova SOF sozinho (ex.: "173/2026") e entrega o
-          // modelo já com esse número - que só existe no momento da criação,
-          // então o app não tem como saber antes. A extensão lê o número do
-          // modelo e troca ESTE valor por ele no documento, para o que fica no
-          // processo sair com a numeração oficial do SEI.
-          marcadorNumeroSof: sof.sof_numero || '',
-          autoEnviar: true
-        })
+        documento: documentoDaSof_(sof, htmlCompleto)
       });
 
       if (!resposta.ok) {
@@ -363,5 +408,6 @@ const SeiBridge = (function () {
     }
   }
 
-  return { buscarReforcos, anexarReforco, enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao };
+  return { buscarReforcos, anexarReforco, enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao,
+    PADRAO_PROCESSO_NOVO, situacaoDaFila, filaAdicionar, filaConsultar, filaAcao };
 })();
