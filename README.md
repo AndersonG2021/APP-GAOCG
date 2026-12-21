@@ -121,12 +121,15 @@ Convenções:
 
 ## Publicação
 
-| Ambiente | Repositório | Endereço |
+| Endereço | Repositório de origem | Uso |
 |---|---|---|
-| Teste | `AndersonG2021/APP-GAOCG` | GitHub Pages e Netlify |
-| Sistema (uso oficial) | `dgmcg-ses-pe/gaocg-sistema` | GitHub Pages |
+| **https://gaocg.netlify.app** | `AndersonG2021/APP-GAOCG` | **Oficial**, o que os usuários acessam |
+| GitHub Pages | `AndersonG2021/APP-GAOCG` | Alternativo, mesmo conteúdo |
+| GitHub Pages | `dgmcg-ses-pe/gaocg-sistema` | Cópia institucional, atualizada depois de autorização |
 
-O fluxo é publicar e conferir no ambiente de teste e, depois de autorizado, levar os mesmos commits ao sistema. Os dois ambientes usam a mesma API, portanto **o teste também grava em dados reais**. O backend é publicado à parte, pelo repositório privado.
+> **Atenção:** todo `push` na branch `main` de `AndersonG2021/APP-GAOCG` vai direto para o endereço oficial. Não há ambiente de testes separado: desenvolva em outra branch e só leve para a `main` o que estiver conferido. Todos os endereços usam a mesma API e os mesmos dados.
+
+O backend é publicado à parte, pelo repositório privado.
 
 ## Extensão do navegador
 
