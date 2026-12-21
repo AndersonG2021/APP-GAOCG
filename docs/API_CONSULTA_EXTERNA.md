@@ -34,6 +34,22 @@ curl "<URL_DA_API>?action=api_recibos&chave=SUA_CHAVE_AQUI&pageSize=100&competen
 
 Resposta sempre no formato `{"ok": true, "data": {...}}` ou `{"ok": false, "error": "..."}`.
 
+## Cuidados com a chave
+
+Quem tem uma chave válida **lê todos os registros** dos quatro endpoints. A chave não vence e não é limitada por setor: trate-a como uma senha.
+
+- Crie **uma chave por consumidor**, com uma descrição que diga quem usa.
+- Revise a lista de vez em quando e revogue o que não estiver em uso. Em caso de dúvida sobre vazamento, revogue e gere outra.
+- Entregue a chave por canal privado. Nunca a coloque em repositório, print ou documento compartilhado.
+- Sempre que a ferramenta permitir, use `POST`: no `GET`, a chave vai no endereço e pode ficar gravada em históricos e registros de acesso.
+- Proteja a conta de Administrador, que é a que cria as chaves.
+
+Exemplo por `POST`:
+
+```bash
+curl "<URL_DA_API>" -H "Content-Type: text/plain" -d '{"action":"api_recibos","chave":"SUA_CHAVE_AQUI","pageSize":100,"competencia":"2026-09"}'
+```
+
 ## Formato da resposta
 
 Todos os quatro endpoints devolvem a mesma estrutura paginada dentro de `data`:
