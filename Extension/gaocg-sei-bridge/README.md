@@ -40,7 +40,7 @@ Extensão Manifest V3 (Chrome e Edge 116+) que liga o app GAOCG ao SEI e ao E-fi
 
 ## Instalação
 
-Pela Chrome Web Store (nome "GAOCG Conecta") ou, para desenvolvimento, sem compactação: ver [`INSTALAR.md`](INSTALAR.md). Os dois IDs (loja e desenvolvimento) são reconhecidos pelo app em `js/sei-bridge.js`.
+Pela Chrome Web Store, em publicação restrita (não aparece na busca; o link é fornecido por quem mantém o projeto), ou, para desenvolvimento, sem compactação: ver [`INSTALAR.md`](INSTALAR.md). Os dois IDs (loja e desenvolvimento) são reconhecidos pelo app em `js/sei-bridge.js`.
 
 ## Permissões
 

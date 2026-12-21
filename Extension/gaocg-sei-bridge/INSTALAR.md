@@ -2,7 +2,7 @@
 
 ## Pela Chrome Web Store (recomendado)
 
-Procure "GAOCG Conecta" na loja do Chrome e clique em **Usar no Chrome**. As atualizações chegam sozinhas.
+A publicação é restrita: a extensão **não aparece na busca** da loja e só é instalada por quem tem o link. Peça o link a quem mantém o projeto, abra-o no Chrome e clique em **Usar no Chrome**. As atualizações chegam sozinhas.
 
 ## Sem a loja (desenvolvimento)
 
