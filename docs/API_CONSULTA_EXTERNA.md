@@ -1,8 +1,8 @@
 # API de consulta externa (GAOCG App)
 
-Endpoints de **leitura** do backend (Google Apps Script), autenticados por uma **chave de API** própria - separada do login de usuário do app. Pensada para consumo por ferramentas externas (Power BI, Excel, outro sistema), não pelo próprio frontend do GAOCG.
+Endpoints de **leitura** do backend (Supabase), autenticados por uma **chave de API** própria - separada do login de usuário do app. Pensada para consumo por ferramentas externas (Power BI, Excel, outro sistema), não pelo próprio frontend do GAOCG.
 
-URL base: a mesma do app - `https://script.google.com/macros/s/AKfycbzbLozyF4h0HLbCeJdWyj1skAmxgrUhjV17FvKzXKVqF9l3gIAnS6ufmvj-PvjAOv4ZTg/exec`
+URL base (`<URL_DA_API>` nos exemplos): a mesma do app, informada por quem mantém o projeto junto com a chave.
 
 ## Gerando uma chave (Administrador do Aplicativo)
 
@@ -12,9 +12,7 @@ Só o perfil Administrador pode gerar/listar/revogar chaves. Mais fácil pelo Co
 Api.chamar('gerarChaveApi', { descricao: 'Power BI - relatório mensal' }).then(r => console.log(r));
 ```
 
-A resposta traz o valor da chave **uma única vez** (`gaocg_...`) - guarde-o assim que aparecer, não tem como recuperar depois (só revogar e gerar outra). Na planilha fica guardado apenas o hash SHA-256 da chave mais os 4 últimos caracteres (para identificação visual), nunca o valor cru.
-
-> ⚠️ **Chaves geradas antes de 29/09/2026 pararam de funcionar.** Até essa data a chave era guardada em texto puro na planilha; a correção de segurança que passou a guardar o hash invalidou as antigas. Se uma integração sua começou a receber "Chave de API ausente, inválida ou revogada." sem ninguém ter mexido nela, é isso: gere uma chave nova e revogue a antiga.
+A resposta traz o valor da chave **uma única vez** (`gaocg_...`) - guarde-o assim que aparecer, não tem como recuperar depois (só revogar e gerar outra). O sistema não guarda o valor original da chave.
 
 Listar chaves existentes (mostra os valores mascarados, só os 4 últimos caracteres):
 ```js
@@ -31,12 +29,10 @@ Api.chamar('revogarChaveApi', { id: 'API-000001' }).then(r => console.log(r));
 `GET` (mais simples) ou `POST` (`Content-Type: text/plain`, corpo JSON) com `action` + `chave`. Exemplo via `curl`:
 
 ```bash
-curl "https://script.google.com/macros/s/AKfycbzbLozyF4h0HLbCeJdWyj1skAmxgrUhjV17FvKzXKVqF9l3gIAnS6ufmvj-PvjAOv4ZTg/exec?action=api_recibos&chave=SUA_CHAVE_AQUI&pageSize=100&competencia=2026-09"
+curl "<URL_DA_API>?action=api_recibos&chave=SUA_CHAVE_AQUI&pageSize=100&competencia=2026-09"
 ```
 
 Resposta sempre no formato `{"ok": true, "data": {...}}` ou `{"ok": false, "error": "..."}`.
-
-> **Atenção ao redirect:** a URL `/exec` responde com um redirect HTTP para `script.googleusercontent.com`. Qualquer cliente precisa seguir redirects — no `curl` isso exige `-L`, senão você recebe o corpo vazio do redirect em vez do JSON. No Power BI / Excel isso é automático.
 
 ## Formato da resposta
 
@@ -84,7 +80,7 @@ Cada endpoint reaproveita a mesma função que o frontend do app usa, então os 
 
 ## Campos de cada `item`
 
-Valores monetários vêm como **número** (não string formatada). Datas vêm como texto ISO (`2026-09-04T10:32:00`). Campos marcados com ⚙️ são **calculados na hora**, não existem como coluna na planilha.
+Valores monetários vêm como **número** (não string formatada). Datas vêm como texto ISO (`2026-09-04T10:32:00`). Campos marcados com ⚙️ são **calculados na hora**, não existem como coluna no banco.
 
 ### `api_unidades`
 
@@ -95,7 +91,7 @@ Valores monetários vêm como **número** (não string formatada). Datas vêm co
 - ⚙️ `parcela_mensal_regular` — só o que é recorrente (exclui T.A. marcado como sazonal/"Não Regular")
 - ⚙️ `acoes` — Seções de Ação: `{ titulo, acao, subacao, gd, excecoes: [{ objeto, subacao }] }`
 
-> Os campos soltos `acao`/`subacao`/`gd` ainda existem na planilha mas estão **obsoletos** — foram substituídos por `acoes`. Não use.
+> Os campos soltos `acao`/`subacao`/`gd` ainda existem no banco mas estão **obsoletos** — foram substituídos por `acoes`. Não use.
 
 ### `api_sof`
 
@@ -107,7 +103,7 @@ Valores monetários vêm como **número** (não string formatada). Datas vêm co
 
 ### `api_notasEmpenho`
 
-⚠️ **Este endpoint não devolve linhas da planilha — devolve NEs já agrupadas por número**, com os reforços consolidados na mesma entrada. Uma NE original com 3 reforços é **um** item, não quatro.
+⚠️ **Este endpoint não devolve as linhas do banco — devolve NEs já agrupadas por número**, com os reforços consolidados na mesma entrada. Uma NE original com 3 reforços é **um** item, não quatro.
 
 `numero_ne`, `sof_id`, `fonte`, `objeto`, `ano`
 
@@ -136,7 +132,7 @@ Valores monetários vêm como **número** (não string formatada). Datas vêm co
 Em **Obter Dados → Da Web**, cole a URL completa com `action`, `chave` e `pageSize` alto (a API não pagina sozinha para o cliente):
 
 ```
-https://script.google.com/macros/s/AKfycbzbLozyF4h0HLbCeJdWyj1skAmxgrUhjV17FvKzXKVqF9l3gIAnS6ufmvj-PvjAOv4ZTg/exec?action=api_recibos&chave=SUA_CHAVE&pageSize=100000
+<URL_DA_API>?action=api_recibos&chave=SUA_CHAVE&pageSize=100000
 ```
 
 O Power Query recebe o JSON inteiro; navegue até `data` → `items` e clique em **Para a tabela**. Os campos ⚙️ que são listas (`tas`, `acoes`, `ordens_bancarias`, `cronograma`) chegam como registros aninhados — expanda ou descarte conforme o relatório.
@@ -149,4 +145,4 @@ Só leitura. Não há endpoint de escrita/criação/exclusão por chave de API -
 
 ## Limites a considerar
 
-Conta gratuita do Apps Script (a em uso): cota diária de chamadas e ~30 execuções simultâneas. Para uso interno/pontual (Power BI atualizando a cada X horas, por exemplo) isso não chega perto de ser um problema; só vira relevante com tráfego alto/contínuo.
+Use atualizações espaçadas (a cada algumas horas, por exemplo) e combine com quem mantém o projeto antes de integrações com tráfego alto ou contínuo.

@@ -1,49 +1,24 @@
-# Instalar o GAOCG Conecta neste computador
+# Instalar o GAOCG Conecta
 
-Guia rápido - não precisa ler mais nada além disto pra instalar. É a
-extensão que deixa o app GAOCG enviar SOFs direto pra dentro de um processo
-já aberto no SEI.
+## Pela Chrome Web Store (recomendado)
 
-## Passo a passo
+Procure "GAOCG Conecta" na loja do Chrome e clique em **Usar no Chrome**. As atualizações chegam sozinhas.
 
-1. Copie esta pasta inteira (`gaocg-sei-bridge`) pra algum lugar fixo deste
-   computador - por exemplo `Documentos\gaocg-sei-bridge`. **Não edite nada
-   dentro dela**, principalmente o arquivo `manifest.json`.
-2. Abra o Chrome ou Edge e vá em `chrome://extensions` (ou `edge://extensions`).
-3. Ative **"Modo do desenvolvedor"** - fica um interruptor no canto superior
-   direito da tela.
-4. Clique em **"Carregar sem compactação"** (ou "Load unpacked") e escolha a
-   pasta que você copiou no passo 1 (a que tem o arquivo `manifest.json`
-   dentro).
-5. A extensão aparece na lista com o nome "GAOCG Conecta". Confira que o
-   **ID** mostrado no card é:
-   ```
-   gmhefdeokoolgcpfohhkomgljndffnpi
-   ```
-   Se for esse, está tudo certo - **não precisa copiar ID nenhum, nem mexer em
-   nenhuma configuração**. (Se vier um ID diferente desse, algo foi alterado
-   no `manifest.json` ao copiar a pasta - volte ao passo 1 com uma cópia
-   limpa.)
+## Sem a loja (desenvolvimento)
 
-## Importante: deixe "Modo do desenvolvedor" sempre ligado
+1. Copie a pasta `gaocg-sei-bridge` para um lugar fixo do computador.
+2. Abra `chrome://extensions` (ou `edge://extensions`).
+3. Ative o **Modo do desenvolvedor** e deixe-o ligado.
+4. Clique em **Carregar sem compactação** e escolha a pasta (a que tem o `manifest.json`).
 
-Se esse interruptor for desligado depois, o Chrome desativa a extensão
-automaticamente (é assim que funciona qualquer extensão "carregada sem
-compactação", fora da Chrome Web Store). Não precisa fazer mais nada além de
-deixar ligado.
+Use só uma das duas instalações: com as duas ativas, desative uma.
 
-## Como testar
+## Testar
 
-1. Abra o SEI, faça login, e deixe aberta a aba com o processo que vai
-   receber o documento.
-2. Abra o GAOCG App: `https://andersong2021.github.io/APP-GAOCG/`
-3. Abra uma SOF que já tenha o Nº do Processo preenchido e clique em
-   **"Salvar e enviar ao SEI"**.
-4. A aba do SEI deve vir pra frente e o formulário de "Incluir Documento"
-   começar a se preencher sozinho.
+1. Faça login no SEI.
+2. Abra o app GAOCG, também logado.
+3. Em uma SOF, use **Enviar agora ao SEI** e acompanhe o quadro "Fila do SEI".
 
-## Se der erro "Could not establish connection..."
+## Se o app não encontrar a extensão
 
-Confirma de novo o ID no `chrome://extensions` (passo 5 acima). Se ainda
-assim persistir, veja o `README.md` (na mesma pasta) - seção "Configuração
-por ambiente" - ou fale com quem mantém o GAOCG App.
+Confira se ela está ativada, clique em **Recarregar** em `chrome://extensions` e atualize (F5) o app e o SEI.
