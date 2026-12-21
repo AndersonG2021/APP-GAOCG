@@ -1241,3 +1241,9 @@ input.rel-input { min-width: 200px; flex: 1; }
 #filaSei .fila-acoes { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
 #filaSei .fila-pausa { padding: 9px 12px; border-top: 1px solid var(--cinza-200); line-height: 1.5; }
 #filaSei .fila-limpar { margin: 6px 12px 10px; }
+
+/* ===== Netlify (plano grátis): o selo "Powered by Netlify" fica fixo no canto inferior direito =====
+   A fila do SEI sobe acima dele e o conteúdo ganha folga no fim para a lista rolar além do selo.
+   Vale só onde o Netlify injeta o script dele; no GitHub Pages nada muda. */
+html:has(script[data-nf-variant]) #filaSei { bottom: 72px; }
+html:has(script[data-nf-variant]) #conteudo { padding-bottom: 80px; }
