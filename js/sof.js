@@ -573,6 +573,22 @@ const TelaSof = (function () {
     };
   }
 
+  const OPCOES_TEMA_POAS_ = ['Contrato de Gestão - HOSPITAIS', 'Contrato de Gestão - UPAS', 'Contrato de Gestão - UPAE'];
+
+  /** Tema POAS pelo tipo da unidade (2026-12-21, pedido do usuário). '' = tipo sem tema definido ("Outro"). */
+  function temaPoasDaUnidade_(unidade) {
+    const tipo = String((unidade && unidade.tipo) || '').trim().toUpperCase();
+    if (/^HOSPITA/.test(tipo)) return OPCOES_TEMA_POAS_[0];
+    if (/^UPAE/.test(tipo) || /^CARRETA/.test(tipo) || /^CARRETA/i.test(String((unidade && unidade.nome) || '').trim())) return OPCOES_TEMA_POAS_[2];
+    return /^UPA/.test(tipo) ? OPCOES_TEMA_POAS_[1] : '';
+  }
+
+  /** Opções do Tema POAS; um valor antigo, fora da lista, continua disponível na SOF que o usa. */
+  function opcoesTemaPoasHtml_(atual) {
+    return [''].concat(OPCOES_TEMA_POAS_, atual && !OPCOES_TEMA_POAS_.includes(atual) ? [atual] : [])
+      .map(o => `<option value="${UI.escaparHtml(o)}" ${o === (atual || '') ? 'selected' : ''}>${UI.escaparHtml(o || 'Selecione...')}</option>`).join('');
+  }
+
   function camposAutopreenchimento(unidade, sof) {
     const mapa = {
       oss_snapshot: 'oss', cnpj_snapshot: 'cnpj', contrato_snapshot: 'contrato_gestao',
@@ -697,6 +713,12 @@ const TelaSof = (function () {
       const el = document.getElementById(item.id);
       const valor = template[item.campo] || (item.altCampo && template[item.altCampo]) || '';
       if (!el || !valor) return;
+      if (item.id === 'seiTemaPoas') {
+        // O tema segue o tipo da unidade; o da última SOF só vale quando o tipo não define um.
+        const daUnidade = temaPoasDaUnidade_(unidades.find(u => u.id === document.getElementById('sofUnidade').value));
+        if (daUnidade) { el.value = daUnidade; return; }
+        el.innerHTML = opcoesTemaPoasHtml_(valor);
+      }
       // Objeto da despesa é um editor contenteditable (usa innerHTML, não value).
       if (item.id === 'seiObjetoDespesa') el.innerHTML = objetoDespesaParaHtml_(valor);
       else el.value = valor;
@@ -806,7 +828,7 @@ const TelaSof = (function () {
         <div class="campo"><label>Justificativa do pleito para a CPF/SAD</label><textarea id="seiJustificativaPleito" rows="3">${v('sei_justificativa_pleito')}</textarea></div>
         <div class="grade-2">
           <div class="campo"><label>Área/setor solicitante *</label><input id="seiAreaSetorSolicitante" value="${v('sei_area_setor_solicitante')}" /></div>
-          <div class="campo"><label>Tema POAS *</label><input id="seiTemaPoas" value="${v('sei_tema_poas')}" /></div>
+          <div class="campo"><label>Tema POAS *</label><select id="seiTemaPoas">${opcoesTemaPoasHtml_(sof && sof.sei_tema_poas)}</select></div>
         </div>
         <div class="campo">
           <label>Objeto da despesa (texto completo p/ documento SEI) *</label>
@@ -941,6 +963,7 @@ const TelaSof = (function () {
       document.getElementById('sofContrato').value = preenchido.contrato_snapshot;
       document.getElementById('seiDestinacao').value = unidade ? unidade.tipo || '' : '';
       document.getElementById('seiCredor').value = unidade ? unidade.nome || '' : '';
+      document.getElementById('seiTemaPoas').value = temaPoasDaUnidade_(unidade);
       document.getElementById('seiCredorCnpj').value = preenchido.cnpj_snapshot;
       document.getElementById('seiAcao').value = preenchido.acao_snapshot;
       document.getElementById('seiSubacao').value = preenchido.subacao_snapshot;
@@ -2603,6 +2626,7 @@ const TelaSof = (function () {
     // Usado por js/sof-rapida.js (modal "Nova SOF" enxuto): as regras ficam num lugar só.
     interno: {
       OPCOES_FONTE, OPCOES_SOF_TIPO, OPCOES_SEI_SOLICITACAO,
+      OPCOES_TEMA_POAS: OPCOES_TEMA_POAS_, temaPoasDaUnidade: temaPoasDaUnidade_,
       resolverAcaoSubacaoGd: resolverAcaoSubacaoGd_,
       calcularCronograma: calcularCronogramaProporcional_,
       montarDocumento: montarDocumentoSeiHtml_,

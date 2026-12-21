@@ -56,7 +56,7 @@ const SofRapida = (function () {
     { c: 'contrato_snapshot', r: 'Contrato de Gestão', ob: 1 }, { c: 'ta', r: 'T.A.' }, { c: 'ceo', r: 'Contrato CEO', ob: 1 },
     { c: 'contrato', r: 'Número do Contrato' }, { c: 'dea', r: 'DEA', ob: 1, op: ['NÃO', 'SIM'] }, { c: 'sei_data', r: 'Data', t: 'date' },
     { c: 'sei_tipo_solicitacao', r: 'Solicito', ob: 1, op: () => TelaSof.interno.OPCOES_SEI_SOLICITACAO, largo: 1 },
-    { c: 'sei_area_setor_solicitante', r: 'Área/setor solicitante', ob: 1, de: 'ultima' }, { c: 'sei_tema_poas', r: 'Tema POAS', ob: 1 },
+    { c: 'sei_area_setor_solicitante', r: 'Área/setor solicitante', ob: 1, de: 'ultima' }, { c: 'sei_tema_poas', r: 'Tema POAS', ob: 1, op: () => [''].concat(TelaSof.interno.OPCOES_TEMA_POAS) },
     { titulo: 'Destinação e classificação' },
     { c: 'oss_snapshot', r: 'OSS', ob: 1 }, { c: 'sei_destinacao', r: 'Destinação', ob: 1 }, { c: 'sei_credor', r: 'Credor', ob: 1 },
     { c: 'sei_credor_cnpj', r: 'CNPJ', ob: 1 }, { c: 'sei_acao', r: 'Ação', ob: 1 }, { c: 'sei_subacao', r: 'Subação', ob: 1 }, { c: 'sei_grupo_despesa', r: 'Grupo de despesa', ob: 1 },
@@ -279,7 +279,7 @@ const SofRapida = (function () {
     // Ação, subação e grupo mudam com o tipo da SOF; a subação, também com o objeto.
     const doTipo = s => norm(s.tipo) === norm(e.tipo);
     const doObjeto = s => doTipo(s) && s.objeto === objetoPrincipal();
-    // Unidade ainda sem SOF: responsáveis e setor vêm da SOF mais recente do app, e o Tema POAS, da
+    // Unidade ainda sem SOF: responsáveis e setor vêm da SOF mais recente do app, e o Tema POAS (tipo "Outro"), da
     // SOF mais recente de uma unidade do mesmo tipo.
     const geral = base.sofs[0] || {};
     const tipoDe = s => (base.unidades.find(x => x.id === s.unidade_id) || {}).tipo;
@@ -290,7 +290,7 @@ const SofRapida = (function () {
       sei_tipo_solicitacao: PADRAO_SOLICITACAO, oss_snapshot: (u && u.oss) || informado('oss_snapshot'), sei_credor_cnpj: (u && u.cnpj) || informado('sei_credor_cnpj'),
       sei_acao: resolvido.acao || informado('sei_acao', doTipo), sei_grupo_despesa: resolvido.gd || informado('sei_grupo_despesa', doTipo),
       sei_subacao: resolvido.subacao || informado('sei_subacao', doObjeto) || informado('sei_subacao', doTipo),
-      sei_destinacao: informado('sei_destinacao') || (u && u.tipo), sei_credor: informado('sei_credor') || (u && u.nome), sei_tema_poas: informado('sei_tema_poas') || mesmoTipo.sei_tema_poas
+      sei_destinacao: informado('sei_destinacao') || (u && u.tipo), sei_credor: informado('sei_credor') || (u && u.nome), sei_tema_poas: TelaSof.interno.temaPoasDaUnidade(u) || informado('sei_tema_poas') || mesmoTipo.sei_tema_poas
     };
     const valores = {};
     CAMPOS_DEMAIS.forEach(d => {
@@ -302,6 +302,9 @@ const SofRapida = (function () {
 
   /** SOF do lote com obrigatório em branco que foi informado depois, em outra SOF ou no cadastro da unidade. */
   function completarVazios() {
+    // Linha do lote anterior à regra do Tema POAS: passa a valer o tema da unidade.
+    const tema = !e.tocados.sei_tema_poas && TelaSof.interno.temaPoasDaUnidade(unidadeAtual());
+    if (tema) e.demais = Object.assign({}, e.demais, { sei_tema_poas: tema });
     const vazios = unidadeAtual() ? CAMPOS_DEMAIS.filter(d => d.ob && !e.demais[d.c] && !e.tocados[d.c]) : [];
     if (!vazios.length) return;
     const valores = valoresIniciais();
