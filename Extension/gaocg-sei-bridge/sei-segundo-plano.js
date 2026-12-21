@@ -85,13 +85,14 @@ function conferirUnidadeSei_(pesquisa) {
   return pesquisa;
 }
 
-async function obterPesquisaSei_(abas) {
+async function obterPesquisaSei_(abas, qualquerUnidade) {
+  const conferir = qualquerUnidade ? p => p : conferirUnidadeSei_;
   const daAba = pesquisaDasAbas_(abas);
-  if (daAba) return conferirUnidadeSei_(Object.assign(daAba, { origem: "aba aberta" }));
+  if (daAba) return conferir(Object.assign(daAba, { origem: "aba aberta" }));
   const inicio = await paginaSei_(URL_SEI_);
   const form = formularioPesquisaSei_(inicio.doc, inicio.url);
   if (!form) throw new SemLoginSei_("Não achei a pesquisa do SEI. Entre no SEI neste navegador.");
-  return conferirUnidadeSei_(Object.assign(form, { origem: "página inicial" }));
+  return conferir(Object.assign(form, { origem: "página inicial" }));
 }
 
 function enderecoDaArvore_(pagina) {
@@ -110,6 +111,16 @@ function documentosDoHtmlSei_(texto, base) {
     if (/acao=documento_download_anexo/.test(src)) documentos.push({ id: m[2], nome: m[3], url: absolutoSei_(src, base) });
   }
   return documentos;
+}
+
+/** Endereço da página do processo, para abrir numa aba; "" se a pesquisa não levou direto a ele. */
+async function enderecoDoProcessoSei_(numero, pesquisa) {
+  const corpo = new URLSearchParams(pesquisa.campos);
+  corpo.set(pesquisa.nome, String(numero).trim());
+  const pagina = await paginaSei_(pesquisa.acao, corpo);
+  if (/acao=procedimento_trabalhar/.test(pagina.url)) return pagina.url;
+  const link = Array.from(pagina.doc.querySelectorAll('a[href*="acao=procedimento_trabalhar"]')).find(a => soDigitosSei_(a.textContent) === soDigitosSei_(numero));
+  return link ? absolutoSei_(link.getAttribute("href"), pagina.url) : "";
 }
 
 /** { numeroProcesso, pastas, documentos, notas }: documentos PDF do processo, e os que são NE pelo nome. */

@@ -248,6 +248,14 @@ const TelaUnidades = (function () {
       ${t.vencido ? `<p class="ajuda cartao-unidade-ta-vencido">⚠ Pagamento não regular encerrado em ${UI.formatarDataBr(t.data_vencimento)} - remova este T.A. se não for mais válido.</p>` : ''}`;
   }
 
+  /** Ação, subação e grupo de despesa por tipo de SOF (2026-12-21): o cadastro também os recebe das SOFs salvas. */
+  function detalheAcoesHtml_(unidade) {
+    const linha = (rotulo, valor) => `<div class="cartao-unidade-detalhe-linha"><span title="${UI.escaparHtml(rotulo)}">${UI.escaparHtml(rotulo)}</span><span>${UI.escaparHtml(valor || '-')}</span></div>`;
+    return (unidade.acoes || []).filter(a => a.acao || a.subacao || a.gd || (a.excecoes || []).length).map(a => `
+        <p class="cartao-unidade-detalhe-secao cartao-unidade-detalhe-divisor">Classificação das SOFs: ${UI.escaparHtml(a.titulo || '-')}</p>
+        ${linha('Ação', a.acao)}${linha('Subação', a.subacao)}${(a.excecoes || []).map(e => linha('Subação de ' + (e.objeto || '-'), e.subacao)).join('')}${linha('Grupo de despesa', a.gd)}`).join('');
+  }
+
   /**
    * Duas divisões (sessão 2026-07-29): "Pagamentos Regulares" sempre traz
    * Valor do C.G. - Tesouro/SUS (são recorrentes por definição) + os T.A.s
@@ -270,6 +278,7 @@ const TelaUnidades = (function () {
         ${regulares.map(linhaTaDetalheHtml_).join('')}
         <p class="cartao-unidade-detalhe-secao cartao-unidade-detalhe-divisor">Pagamentos Não Regulares</p>
         ${naoRegularesHtml}
+        ${detalheAcoesHtml_(unidade)}
       </div>`;
   }
 

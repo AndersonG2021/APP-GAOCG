@@ -549,7 +549,7 @@ const TelaRecibos = (function () {
       <td>${celulaAcaoLinhaRecibo_(r.id)}</td>
       <td>${UI.escaparHtml(unidade ? unidade.nome : r.unidade_id)}</td>
       <td>${UI.escaparHtml(r.objeto || '-')}</td>
-      <td>${UI.escaparHtml(r.numero_processo)}</td>
+      <td>${SeiBridge.linkProcesso(r.numero_processo)}</td>
       <td>${UI.escaparHtml(r.competencia)}</td>
       <td>${UI.formatarMoeda(r.valor_liquidado)}</td>
       <td>${UI.formatarMoeda(r.valor_pago)}${r.alerta_divergencia_valores ? ` <span class="selo vermelho" title="${UI.escaparHtml(descricaoDivergenciaValores_(r))}">!</span>` : ''}</td>
@@ -597,7 +597,7 @@ const TelaRecibos = (function () {
         <div class="cartao-grupo-recibo-cabecalho">
           <span class="cartao-grupo-recibo-titulo">🔗 ${UI.escaparHtml(unidade ? unidade.nome : primeira.unidade_id)} · ${UI.escaparHtml(primeira.objeto || '-')}</span>
           <span class="cartao-grupo-recibo-meta">
-            ${primeira.numero_processo ? `Nº Processo ${UI.escaparHtml(primeira.numero_processo)}` : ''}
+            ${primeira.numero_processo ? `Nº Processo ${SeiBridge.linkProcesso(primeira.numero_processo)}` : ''}
             ${primeira.competencia ? ` · Competência ${UI.escaparHtml(primeira.competencia)}` : ''}
           </span>
         </div>
@@ -2420,7 +2420,12 @@ const TelaRecibos = (function () {
 
   window.addEventListener('message', (evento) => {
     const d = evento.data;
-    if (evento.source !== window || !d || d.origem !== 'gaocg-sei-bridge' || d.tipo !== 'recibos-alterados') return;
+    // Na aba: vem de content-app.js (mesma janela). No painel lateral da extensão: vem
+    // de painel.js, a página da extensão que contém o app (janela-mãe, origem chrome-extension).
+    const daAba = evento.source === window;
+    const doPainel = window.parent !== window && evento.source === window.parent &&
+      /^chrome-extension:\/\/(gmhefdeokoolgcpfohhkomgljndffnpi|jpnlbheeohpelghadckfnlbpeekdobhg)$/.test(evento.origin);
+    if ((!daAba && !doPainel) || !d || d.origem !== 'gaocg-sei-bridge' || d.tipo !== 'recibos-alterados') return;
     const alteracoes = (Array.isArray(d.alteracoes) ? d.alteracoes : []).filter(a => a && a.recibo_id);
     if (alteracoes.length) aoReceberAlteracaoDaExtensao_(alteracoes);
   });

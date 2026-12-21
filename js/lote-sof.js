@@ -530,5 +530,5 @@ const LoteSof = (function () {
     UI.toast('Envio programado para ' + quandoTexto(p.quando) + '.', 'sucesso');
   }
 
-  return { ligar, recarregar, prepararBase, pais, guardar, enviarAgora };
+  return { ligar, recarregar, prepararBase, linhas: () => dados.itens, pais, guardar, enviarAgora };
 })();

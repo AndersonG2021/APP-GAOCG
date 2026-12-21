@@ -259,10 +259,26 @@ const SofRapida = (function () {
   /** O objeto gravado na SOF é o do primeiro bloco: "TES + SUS" é só um indicador desta tela. */
   const objetoPrincipal = () => (e.blocos[0] ? e.blocos[0].objeto : '');
 
-  /** Valores iniciais da unidade escolhida. O que a pessoa já digitou (`tocados`) não é sobrescrito. */
-  function preencherDemais() {
+  /**
+   * O que já foi informado para a unidade (2026-12-21, pedido do usuário: o campo digitado numa vez vale para
+   * as próximas): as SOFs do lote, só no que a pessoa digitou, e depois as da lista. Da mais nova para a mais antiga.
+   */
+  function informadosDaUnidade(unidadeId) {
+    const doLote = LoteSof.linhas().filter(l => l.id !== e.linhaId && String(l.estado.unidadeId) === String(unidadeId)).reverse().map(l => Object.assign(
+      { tipo: l.estado.tipo, objeto: ((l.estado.blocos || [])[0] || {}).objeto },
+      Object.fromEntries(Object.keys(l.estado.tocados || {}).map(c => [c, l.estado.demais[c]]))));
+    return doLote.concat(sofsDaUnidade(unidadeId));
+  }
+
+  /** Valores iniciais dos demais campos para a unidade, o tipo e o objeto escolhidos. */
+  function valoresIniciais() {
     const u = unidadeAtual();
     const ultima = (u && sofsDaUnidade(u.id)[0]) || {};
+    const informados = u ? informadosDaUnidade(u.id) : [];
+    const informado = (c, serve) => (informados.find(s => limpo(s[c]) && (!serve || serve(s))) || {})[c];
+    // Ação, subação e grupo mudam com o tipo da SOF; a subação, também com o objeto.
+    const doTipo = s => norm(s.tipo) === norm(e.tipo);
+    const doObjeto = s => doTipo(s) && s.objeto === objetoPrincipal();
     // Unidade ainda sem SOF: responsáveis e setor vêm da SOF mais recente do app, e o Tema POAS, da
     // SOF mais recente de uma unidade do mesmo tipo.
     const geral = base.sofs[0] || {};
@@ -270,16 +286,34 @@ const SofRapida = (function () {
     const mesmoTipo = (u && base.sofs.find(s => s.sei_tema_poas && tipoDe(s) === u.tipo)) || {};
     const resolvido = u ? TelaSof.interno.resolverAcaoSubacaoGd(u, e.tipo, objetoPrincipal()) : {};
     const inicial = {
-      contrato_snapshot: u && u.contrato_gestao, ceo: (u && u.contrato_ceo) || ultima.ceo, dea: 'NÃO', sei_data: hoje(), contrato: ultima.contrato,
-      sei_tipo_solicitacao: PADRAO_SOLICITACAO, oss_snapshot: u && u.oss, sei_credor_cnpj: (u && u.cnpj) || ultima.sei_credor_cnpj,
-      sei_acao: resolvido.acao || ultima.sei_acao, sei_subacao: resolvido.subacao || ultima.sei_subacao, sei_grupo_despesa: resolvido.gd || ultima.sei_grupo_despesa,
-      sei_destinacao: ultima.sei_destinacao || (u && u.tipo), sei_credor: ultima.sei_credor || (u && u.nome), sei_tema_poas: ultima.sei_tema_poas || mesmoTipo.sei_tema_poas
+      contrato_snapshot: (u && u.contrato_gestao) || informado('contrato_snapshot'), ceo: (u && u.contrato_ceo) || informado('ceo'), dea: 'NÃO', sei_data: hoje(), contrato: ultima.contrato,
+      sei_tipo_solicitacao: PADRAO_SOLICITACAO, oss_snapshot: (u && u.oss) || informado('oss_snapshot'), sei_credor_cnpj: (u && u.cnpj) || informado('sei_credor_cnpj'),
+      sei_acao: resolvido.acao || informado('sei_acao', doTipo), sei_grupo_despesa: resolvido.gd || informado('sei_grupo_despesa', doTipo),
+      sei_subacao: resolvido.subacao || informado('sei_subacao', doObjeto) || informado('sei_subacao', doTipo),
+      sei_destinacao: informado('sei_destinacao') || (u && u.tipo), sei_credor: informado('sei_credor') || (u && u.nome), sei_tema_poas: informado('sei_tema_poas') || mesmoTipo.sei_tema_poas
     };
+    const valores = {};
     CAMPOS_DEMAIS.forEach(d => {
-      if (e.tocados[d.c]) return;
-      const v = d.de === 'ultima' ? ultima[d.c] || geral[d.c] : inicial[d.c];
-      e.demais[d.c] = u || SEM_UNIDADE.indexOf(d.c) !== -1 ? limpo(v) : '';
+      const v = d.de === 'ultima' ? informado(d.c) || geral[d.c] : inicial[d.c];
+      valores[d.c] = u || SEM_UNIDADE.indexOf(d.c) !== -1 ? limpo(v) : '';
     });
+    return valores;
+  }
+
+  /** SOF do lote com obrigatório em branco que foi informado depois, em outra SOF ou no cadastro da unidade. */
+  function completarVazios() {
+    const vazios = unidadeAtual() ? CAMPOS_DEMAIS.filter(d => d.ob && !e.demais[d.c] && !e.tocados[d.c]) : [];
+    if (!vazios.length) return;
+    const valores = valoresIniciais();
+    e.demais = Object.assign({}, e.demais, Object.fromEntries(vazios.map(d => [d.c, valores[d.c]])));
+  }
+
+  /** O que a pessoa já digitou (`tocados`) não é sobrescrito. */
+  function preencherDemais() {
+    const u = unidadeAtual();
+    const ultima = (u && sofsDaUnidade(u.id)[0]) || {};
+    const valores = valoresIniciais();
+    CAMPOS_DEMAIS.forEach(d => { if (!e.tocados[d.c]) e.demais[d.c] = valores[d.c]; });
     CAMPOS_ASSINATURA.forEach(c => { e.demais[c] = limpo(ultima[c]); });
   }
 
@@ -402,10 +436,14 @@ const SofRapida = (function () {
 
   /** Dados que todas as contas usam. `paisDoLote`: ver `pais`. */
   async function preparar(unidades, paisDoLote) {
-    const [todas, objetos, oss] = await Promise.all([
+    // O cadastro da unidade pode ter recebido a Ação de uma SOF enviada há pouco: relê e atualiza a mesma lista da tela.
+    Api.invalidarCache('listarUnidades');
+    const [todas, objetos, oss, , novas] = await Promise.all([
       Api.chamar('listarSof', { page: 1, pageSize: 100000 }),
-      TelaListas.obterOpcoes('OBJETO'), TelaListas.obterOpcoes('OSS'), carregarModelos()
+      TelaListas.obterOpcoes('OBJETO'), TelaListas.obterOpcoes('OSS'), carregarModelos(),
+      Api.chamar('listarUnidades', { somenteAtivas: true, pageSize: 100000 }, { cache: true })
     ]);
+    unidades.splice(0, unidades.length, ...novas.items);
     base = { unidades, sofs: todas.items || [], objetos: objetos.map(o => o.valor).filter(o => norm(o) !== norm(TES_SUS)), oss: oss.map(o => o.valor) };
     pais = paisDoLote || {};
   }
@@ -434,7 +472,7 @@ const SofRapida = (function () {
     e = Object.assign(estadoNovo(), linha && guardavel(linha.estado), { raiz, chave: TelaSof.interno.gerarChave(), salva: null, ocupado: false, nes: null, linhaId: linha ? linha.id : '' });
     if (!modelos.some(m => m.id === e.modeloId)) e.modeloId = modelos[0].id;
     ligar();
-    if (linha) mostrarEstado(); else preencherDemais();
+    if (linha) { completarVazios(); mostrarEstado(); } else preencherDemais();
     pintarPais();
     pintarModelos();
     pintarBlocos();
@@ -635,8 +673,10 @@ const SofRapida = (function () {
     atualizar();
   }
 
-  function trocarUnidade() {
+  function trocarUnidade(anterior) {
     e.nes = null;
+    // O que foi digitado era da outra unidade e iria para o cadastro desta.
+    if (anterior) Object.keys(e.tocados).forEach(c => { if (SEM_UNIDADE.indexOf(c) === -1) delete e.tocados[c]; });
     sugerirProcessos();
     trocarObjeto();
   }
@@ -713,7 +753,7 @@ const SofRapida = (function () {
       if (b && t.matches('[data-f]')) { b.fonte = t.value; atualizar(); return; }
       if (b && t.matches('[data-v],[data-m]')) { const v = UI.parseValorBr(t.value); if (v !== null) t.value = v ? dinheiro(v) : ''; return; }
       switch (t.dataset.x) {
-        case 'uni': e.unidadeId = t.value; trocarUnidade(); break;
+        case 'uni': { const antes = e.unidadeId; e.unidadeId = t.value; trocarUnidade(antes); break; }
         case 'obj': e.objeto = t.value; trocarObjeto(); break;
         case 'tipo': e.tipo = t.value; e.blocos.forEach(x => { x.cron = cronogramaDe(x.valor); }); redesenhar(); break;
         case 'ini': case 'fim': e[t.dataset.x] = t.value; recalcular(); break;
@@ -909,6 +949,7 @@ const SofRapida = (function () {
   function resumo(estado) {
     return com_(Object.assign(estadoNovo(), estado), () => {
       const u = unidadeAtual();
+      completarVazios();
       refazerTexto();
       const mesmas = base.sofs.filter(s => String(s.unidade_id) === String(e.unidadeId) && s.periodo_inicio === e.ini && s.periodo_fim === e.fim
         && e.blocos.some(b => (s.fontes || []).some(f => f.objeto === b.objeto)));
@@ -924,6 +965,7 @@ const SofRapida = (function () {
     const est = Object.assign(estadoNovo(), guardavel(estado));
     return com_(est, () => {
       if (!e.tocados.sei_data) e.demais.sei_data = dataIso || hoje();
+      completarVazios();
       refazerTexto();
       const u = unidadeAtual();
       if (!u || faltando().length) return null;

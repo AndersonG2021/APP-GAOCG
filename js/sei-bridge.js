@@ -43,7 +43,7 @@ const SeiBridge = (function () {
   const ID_LOJA_ = 'jpnlbheeohpelghadckfnlbpeekdobhg';
   const CHAVE_ID_LOCAL_ = 'gaocg_sei_extension_id';
   let idQueRespondeu_ = '';
-  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.73.0 ou mais nova.';
+  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.74.0 ou mais nova.';
 
   /** IDs a tentar, em ordem: o do localStorage, o último que respondeu, o da loja e o fixo da pasta. */
   function idsExtensao_() {
@@ -71,7 +71,9 @@ const SeiBridge = (function () {
     // Vai para todos os IDs: a pessoa pode ter a versão da pasta, a da loja ou as duas.
     idsExtensao_().forEach((id) => {
       try {
-        chrome.runtime.sendMessage(id, { type: 'SESSAO_GAOCG', token: token || null }, () => {
+        // O usuário vai junto (v0.74.0 da extensão): o app no painel lateral entra sem novo login.
+        const usuario = token && typeof Auth !== 'undefined' ? Auth.usuario() : null;
+        chrome.runtime.sendMessage(id, { type: 'SESSAO_GAOCG', token: token || null, usuario: usuario || null }, () => {
           void chrome.runtime.lastError; // sem isso o Chrome loga "Unchecked runtime.lastError"
         });
       } catch (e) { /* extensão indisponível com este ID */ }
@@ -297,6 +299,41 @@ const SeiBridge = (function () {
     catch (e) { return { ok: false, erro: e.message }; }
   }
 
+  /** Número do processo como link para o SEI (cards de SOF e Recibos). Sem um número completo, só o texto. */
+  function linkProcesso(numero) {
+    const texto = UI.escaparHtml(numero || '');
+    if (String(numero || '').replace(/\D/g, '').length < 10) return texto;
+    return `<a class="link-sei" href="https://sei.pe.gov.br/" target="_blank" rel="noopener" data-processo-sei="${texto}" title="Abrir este processo no SEI">${texto}</a>`;
+  }
+
+  /** O SEI não tem endereço pelo número do processo: quem acha e abre é a extensão. Sem ela, abre o SEI com o número copiado. */
+  async function abrirProcesso(numero) {
+    try {
+      if (!extensaoDisponivel()) throw new Error('A extensão GAOCG Conecta não foi encontrada.');
+      const r = await enviarMensagem_({ type: 'ABRIR_PROCESSO_SEI', numeroProcesso: numero });
+      if (!r.ok) throw new Error(r.erro || 'A extensão não respondeu.');
+    } catch (err) {
+      let copiado = false;
+      try { await navigator.clipboard.writeText(numero); copiado = true; } catch (e) { /* sem permissão para copiar */ }
+      window.open('https://sei.pe.gov.br/', '_blank', 'noopener');
+      UI.toast(err.message + ' Abri o SEI' + (copiado ? ' e copiei o número: cole na pesquisa.' : '. Pesquise por ' + numero + '.'), 'erro');
+    }
+  }
+
+  let abrindo_ = false;
+  const aoClicarProcesso_ = async (ev) => {
+    const link = ev.target.closest && ev.target.closest('a[data-processo-sei]');
+    if (!link || ev.button > 1) return;
+    ev.preventDefault();
+    ev.stopPropagation(); // a linha do Recibo inteira abre a edição
+    if (abrindo_) return;
+    abrindo_ = true;
+    link.setAttribute('aria-busy', 'true');
+    try { await abrirProcesso(link.dataset.processoSei); } finally { abrindo_ = false; link.removeAttribute('aria-busy'); }
+  };
+  document.addEventListener('click', aoClicarProcesso_, true);
+  document.addEventListener('auxclick', aoClicarProcesso_, true); // botão do meio
+
   async function filaConsultar() {
     if (!extensaoDisponivel()) return { ok: false };
     try { return await enviarMensagem_({ type: 'FILA_SOF_CONSULTAR' }, 8000); }
@@ -425,5 +462,5 @@ const SeiBridge = (function () {
   }
 
   return { buscarReforcos, anexarReforco, enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao,
-    PADRAO_PROCESSO_NOVO, situacaoDaFila, envioDaSof, filaAdicionar, filaAdicionarItem, programacaoGuardar, filaConsultar, filaAcao };
+    PADRAO_PROCESSO_NOVO, situacaoDaFila, envioDaSof, filaAdicionar, filaAdicionarItem, programacaoGuardar, filaConsultar, filaAcao, linkProcesso };
 })();

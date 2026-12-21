@@ -356,9 +356,18 @@ const ACOES_DOCUMENTOS_GAOCG_ = ["listarDocumentosProcesso", "baixarDocumentoPro
 const ACOES_SEM_REPETIR_GAOCG_ = ["enviarDocumentoBase", "excluirDocumentoBase", "substituirDocumentoBase", "criarPastaBase", "importarSofSei"];
 const ESPERAS_API_GAOCG_MS_ = [800, 2500];
 
-async function guardarSessaoGaocg_(token) {
-  if (token) await chrome.storage.session.set({ [CHAVE_SESSAO_GAOCG_]: token });
-  else await chrome.storage.session.remove(CHAVE_SESSAO_GAOCG_);
+// Usuário da sessão (nome, perfil...), guardado junto do token desde a v0.74.0: o app no
+// painel lateral abre sem login próprio e recebe os dois de painel.js.
+const CHAVE_SESSAO_USUARIO_GAOCG_ = "sessaoGaocgUsuario";
+
+async function guardarSessaoGaocg_(token, usuario) {
+  if (token) {
+    const dados = { [CHAVE_SESSAO_GAOCG_]: token };
+    if (usuario && typeof usuario === "object") dados[CHAVE_SESSAO_USUARIO_GAOCG_] = usuario;
+    await chrome.storage.session.set(dados);
+  } else {
+    await chrome.storage.session.remove([CHAVE_SESSAO_GAOCG_, CHAVE_SESSAO_USUARIO_GAOCG_]);
+  }
 }
 
 /** Repetir é seguro (leituras, e a única escrita é idempotente): a primeira chamada costuma pegar o script frio. */
@@ -408,6 +417,8 @@ async function avisarAppRecibosAlterados_(alteracoes) {
       chrome.tabs.sendMessage(aba.id, { type: "GAOCG_RECIBOS_ALTERADOS", alteracoes: alteracoes }).catch(() => {})
     ));
   } catch (e) { /* melhor esforço: a lista também se confere ao voltar para a aba do app */ }
+  // O app no painel lateral não é uma aba: painel.js recebe isto e repassa ao app.
+  chrome.runtime.sendMessage({ type: "GAOCG_RECIBOS_ALTERADOS", alteracoes: alteracoes }).catch(() => {});
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -442,7 +453,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   (async () => {
     try {
       if (message && message.type === "SESSAO_GAOCG") {
-        await guardarSessaoGaocg_(message.token);
+        await guardarSessaoGaocg_(message.token, message.usuario);
         sendResponse({ ok: true });
         // Busca de OBs do E-fisco que parou por falta de login no app: retoma assim que ele entra.
         if (message.token && (await lerEstadoEfisco_()).situacao === "sem_app") verificarObsEfisco_({});
@@ -461,6 +472,11 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
 
       if (message && message.type === "ANEXAR_REFORCO_SEI") {
         sendResponse(await anexarReforcoSei_(message.idDocumento));
+        return;
+      }
+
+      if (message && message.type === "ABRIR_PROCESSO_SEI") {
+        sendResponse(await abrirProcessoSei_(message.numeroProcesso));
         return;
       }
 
@@ -522,6 +538,41 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   })();
   return true; // mantém o canal aberto para a resposta assíncrona
 });
+
+/**
+ * Número do processo clicado num card do app (v0.74.0, pedido do usuário). O endereço de um processo no
+ * SEI usa um id interno, não o número: a pesquisa é feita em segundo plano e a aba já abre nele. Não mexe
+ * na aba do SEI que a pessoa está usando. Se não der (sem login, por exemplo), abre o SEI e a pesquisa é
+ * feita na própria aba (tentarPesquisarProcesso_, content-sei.js), depois do login se for preciso.
+ */
+async function abrirProcessoSei_(numero) {
+  numero = String(numero || "").trim().slice(0, 60);
+  if (digitosProcesso_(numero).length < 10) return { ok: false, erro: "Número de processo inválido." };
+  const frente = async aba => { try { await chrome.windows.update(aba.windowId, { focused: true }); } catch (e) { /* janela sumiu */ } };
+
+  const aberta = (await acharAbaDoProcesso_(numero)).aba;
+  if (aberta) {
+    await chrome.tabs.update(aberta.id, { active: true });
+    await frente(aberta);
+    return { ok: true };
+  }
+
+  let url = "";
+  try {
+    const abas = await paginasDasAbasDoSei_();
+    const r = await Promise.race([
+      comLeitorEfisco_(() => pedirAoSei_({ tipo: "ENDERECO_PROCESSO", numero: numero, abas: abas })),
+      new Promise(ok => setTimeout(() => ok({ ok: false }), 8000))
+    ]);
+    if (r.ok && /^https:\/\/sei\.pe\.gov\.br\//.test(r.dados)) url = r.dados;
+  } catch (e) { /* segue pela pesquisa na aba */ }
+  if (!url) {
+    await chrome.storage.local.set({ processoParaAbrir: { numero: numero, criadoEm: Date.now(), soAbrir: true } });
+    url = (await enderecoDoSei_()).url;
+  }
+  await frente(await chrome.tabs.create({ url: url, active: true }));
+  return { ok: true };
+}
 
 /* =====================================================================
  * NEs de reforço do SEI em segundo plano (v0.71.0, pedido do usuário)
@@ -1053,3 +1104,31 @@ chrome.storage.onChanged.addListener((mudancas, area) => {
 chrome.runtime.onInstalled.addListener(() => { configurarAlarmeEfisco_(); atualizarSeloEfisco_(); });
 chrome.runtime.onStartup.addListener(() => { configurarAlarmeEfisco_(); atualizarSeloEfisco_(); });
 configurarAlarmeEfisco_();
+
+/* ===================== painel lateral com o app (v0.74.0) ===================== */
+
+// O ícone da extensão abre o painel lateral (painel.html) com o app GAOCG; as
+// configurações, que eram o popup, ficam no ⚙ do painel.
+if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+}
+
+/**
+ * "Abrir no app" num cartão do SEI. sidePanel.open só vale como resposta a um clique,
+ * por isso é chamado aqui de forma síncrona, sem nenhum await antes. O processo vai por
+ * storage.session; painel.js lê ao abrir (ou ao mudar, com o painel já aberto).
+ */
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== "ABRIR_PAINEL_GAOCG") return false;
+  if (sender.id !== chrome.runtime.id || !sender.tab || !/^https:\/\/sei\.pe\.gov\.br\//.test(sender.url || "")) {
+    sendResponse({ ok: false, erro: "Origem não permitida." });
+    return false;
+  }
+  const processo = String(message.processo || "").slice(0, 60);
+  chrome.storage.session.set({ painelDestinoGaocg: { processo: processo, em: Date.now() } }).catch(() => {});
+  // windowId (não tabId): o painel é o da janela, e continua aberto ao trocar de aba.
+  chrome.sidePanel.open({ windowId: sender.tab.windowId })
+    .then(() => sendResponse({ ok: true }))
+    .catch(erro => sendResponse({ ok: false, erro: erro && erro.message }));
+  return true;
+});

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GAOCG Conecta</title>
+  <style>
+    :root { --azul: #0f3a4b; --ouro: #d4a04a; --fundo: #ffffff; --borda: #d8dee3; --texto: #1e2832; --suave: #5f6973; --realce: #eef3f6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fundo: #1c2328; --borda: #33404a; --texto: #e6ebef; --suave: #9aa8b3; --realce: #26323a; }
+    }
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; background: var(--fundo); color: var(--texto); font: 13px system-ui, "Segoe UI", sans-serif; }
+    .barra { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--azul); color: #fff; flex: none; }
+    .barra img { width: 20px; height: 20px; }
+    .barra .nome { font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .barra button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #fff; cursor: pointer; }
+    .barra button:hover, .barra button[aria-pressed="true"] { background: rgba(255, 255, 255, .16); }
+    .barra button[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--ouro); }
+    .barra svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .area { position: relative; flex: 1; min-height: 0; }
+    .area iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--fundo); }
+    .area iframe[hidden] { display: none; }
+    /* popup.html só tem tema claro: fundo branco sempre, mesmo com o Chrome escuro. */
+    #config { background: #ffffff; color-scheme: light; }
+  </style>
+</head>
+<body>
+  <div class="barra">
+    <img src="icons/icon-48.png" alt="">
+    <span class="nome">GAOCG Conecta</span>
+    <button type="button" id="btnRecarregar" title="Recarregar o app" aria-label="Recarregar o app">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+    <button type="button" id="btnConfig" title="Configurações da extensão" aria-label="Configurações da extensão" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <button type="button" id="btnTelaCheia" title="Abrir o app numa aba" aria-label="Abrir o app numa aba">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
+    </button>
+  </div>
+  <div class="area">
+    <iframe id="app" title="App GAOCG" allow="clipboard-read; clipboard-write"></iframe>
+    <iframe id="config" title="Configurações da extensão" hidden></iframe>
+  </div>
+  <script src="painel.js"></script>
+</body>
+</html>

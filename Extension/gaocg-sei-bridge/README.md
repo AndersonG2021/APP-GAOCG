@@ -295,3 +295,17 @@ desta extensão também.
 
 A extensão passou a se chamar **GAOCG Conecta** e ganhou um ícone novo
 (documento com a letra G). A pasta continua `gaocg-sei-bridge` e o ID não muda.
+
+## App GAOCG no painel lateral (v0.74.0)
+
+- O ícone da extensão abre um **painel lateral** com o app GAOCG publicado (gaocg.netlify.app) num iframe (`painel.html`/`painel.js`). O código do app não entra na extensão: mudanças no app valem na hora, sem revisão da loja.
+- As configurações que eram o popup ficam no ⚙ do painel (o mesmo `popup.html`). ↻ recarrega o app e ↗ abre o app numa aba.
+- Botão "Abrir no app" no cartão "Criar SOF no APP / Anexar documentos no APP": abre o painel com `?processo=...#sof`; o app filtra a SOF pelo processo e, se só uma casar, já abre ela (`destinoDoEndereco_` em js/app.js).
+- Login: o app guarda a sessão em sessionStorage, que começa vazio a cada abertura do painel. O app passa token **e usuário** à extensão (SESSAO_GAOCG); no painel, o app pede a sessão a `painel.js` por postMessage e só aceita resposta da janela-mãe com origem de uma das duas extensões GAOCG.
+- Recibos alterados: o painel não é uma aba, então o background também manda `GAOCG_RECIBOS_ALTERADOS` por `chrome.runtime.sendMessage`, e `painel.js` repassa ao app.
+- Quem entra no app numa aba com o painel parado na tela de login entra também no painel. "Sair" vale para os dois.
+- Permissão nova: `sidePanel` (sem aviso ao usuário). Exige Chrome 116 ou mais novo.
+
+## Número do processo como link (v0.74.0)
+
+- `ABRIR_PROCESSO_SEI` {numeroProcesso}: aba do processo já aberta vem para a frente; senão o documento offscreen acha o endereço pela pesquisa rápida e ele abre numa aba nova (vale em qualquer unidade do SEI). Sem login ou sem achar em 8 s, abre o SEI e a pesquisa é feita na própria aba, depois do login (`processoParaAbrir` com `soAbrir`, por 15 min).

@@ -1271,7 +1271,8 @@ const App = (function () {
     // Com a troca pendente o servidor recusa tudo (ver Code.gs): só carrega depois
     // de trocar, no submit de formTrocaSenhaObrigatoria.
     if (usuario.precisaTrocarSenha) return;
-    navegarPara(telaInicial_());
+    const destino = destinoDoEndereco_();
+    navegarPara(destino ? 'sof' : telaInicial_(), destino || undefined);
     preCarregarAbas_();
     FilaSei.acompanhar(); // SOFs que a extensão ainda está criando no SEI, de antes de recarregar a página
   }
@@ -1281,6 +1282,19 @@ const App = (function () {
    * volta para a aba em que a pessoa estava. navegarPara guarda a aba no endereço
    * (#recibos) - sem o endereço, ou com uma aba que este perfil não vê, é o Dashboard.
    */
+  function destinoDoEndereco_() {
+    // Painel lateral da extensão GAOCG Conecta (v0.74.0): "?processo=...#sof" abre a
+    // tela de SOF filtrada por esse processo e, se só uma SOF casar, já abre ela. O
+    // parâmetro sai do endereço logo em seguida, para o F5 não repetir.
+    let processo = '';
+    try { processo = (new URLSearchParams(location.search).get('processo') || '').trim().slice(0, 60); } catch (e) { processo = ''; }
+    if (!processo) return null;
+    try { history.replaceState(null, '', location.pathname + '#sof'); } catch (e) { /* só não limpa o endereço */ }
+    const botao = document.querySelector('#barraLateral nav button[data-tela="sof"]');
+    if (!botao || botao.classList.contains('oculto') || botao.closest('.oculto')) return null;
+    return { busca: processo, abrirUnica: true };
+  }
+
   function telaInicial_() {
     const tela = decodeURIComponent((location.hash || '').replace(/^#/, ''));
     if (!tela || !TELAS[tela]) return 'dashboard';
@@ -1505,7 +1519,35 @@ const App = (function () {
       mostrarApp();
     } else {
       mostrarTelaLogin();
+      pedirSessaoAoPainelDaExtensao_();
     }
+  }
+
+  /**
+   * Painel lateral da extensão GAOCG Conecta (v0.74.0): lá o app roda num iframe da página
+   * da extensão, e o sessionStorage começa vazio cada vez que o painel abre. Em vez de pedir
+   * login de novo, pede à extensão a sessão que este app já passou a ela (SESSAO_GAOCG, js/
+   * sei-bridge.js). Só aceita resposta da janela-mãe com origem de uma das extensões GAOCG.
+   * Sem resposta (ou sem sessão), a tela de login continua lá, como sempre.
+   */
+  const ORIGEM_EXTENSAO_GAOCG_ = /^chrome-extension:\/\/(gmhefdeokoolgcpfohhkomgljndffnpi|jpnlbheeohpelghadckfnlbpeekdobhg)$/;
+
+  function pedirSessaoAoPainelDaExtensao_() {
+    if (window.parent === window) return;
+    const aoResponder = (evento) => {
+      const d = evento.data;
+      if (evento.source !== window.parent || !ORIGEM_EXTENSAO_GAOCG_.test(evento.origin)) return;
+      if (!d || d.origem !== 'gaocg-sei-bridge' || d.tipo !== 'sessao') return;
+      if (Auth.usuario()) { window.removeEventListener('message', aoResponder); return; }
+      // Sem sessão agora: continua esperando, porque a pessoa pode entrar pelo app numa aba.
+      if (!d.token || !d.usuario || typeof d.usuario !== 'object') return;
+      window.removeEventListener('message', aoResponder);
+      Auth.salvarSessao(String(d.token), d.usuario);
+      mostrarApp();
+    };
+    window.addEventListener('message', aoResponder);
+    // O pedido não leva nada sigiloso; a resposta é que é conferida acima.
+    window.parent.postMessage({ origem: 'gaocg-app', tipo: 'pedir-sessao' }, '*');
   }
 
   return { init, mostrarTelaLogin, mostrarApp, navegarPara };

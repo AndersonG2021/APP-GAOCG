@@ -183,8 +183,11 @@ const TelaSof = (function () {
     UI.criarFiltroMultiplo('sofFiltroFonte', OPCOES_FONTE, null, aplicarFiltros_);
     UI.criarFiltroMultiplo('sofFiltroAno', UI.listaAnos(), null, aplicarFiltros_);
     if (opts && opts.semNe) document.getElementById('sofFiltroSemNe').checked = true;
+    // Vindo do painel da extensão (js/app.js, destinoDoEndereco_): busca pelo processo.
+    if (opts && opts.busca) document.getElementById('sofBusca').value = opts.busca;
     await carregar();
     if (opts && opts.abrirId) abrirSofExistente(opts.abrirId);
+    else if (opts && opts.abrirUnica && itens.length === 1) abrirSofExistente(itens[0].id);
   }
 
   /** Aplica os filtros da barra (ao fechar um dropdown, parar de digitar na busca, marcar "Sem NE emitida" ou remover um chip). */
@@ -342,7 +345,7 @@ const TelaSof = (function () {
         <h3 class="cartao-sof-titulo">${UI.escaparHtml(s.sof_numero || '-')}</h3>
         <p class="cartao-sof-subtitulo">${UI.escaparHtml(unidade ? unidade.nome : s.unidade_id)}</p>
         <div class="cartao-sof-infogrid">
-          <div class="cartao-sof-infogrid-item"><span>Número do Processo</span><strong>${UI.escaparHtml(s.sei || '-')}</strong></div>
+          <div class="cartao-sof-infogrid-item"><span>Número do Processo</span><strong>${s.sei ? SeiBridge.linkProcesso(s.sei) : '-'}</strong></div>
           <div class="cartao-sof-infogrid-item"><span>Objeto</span><strong>${UI.escaparHtml(s.objeto || '-')}</strong></div>
           <div class="cartao-sof-infogrid-item"><span>Fonte</span><strong>${UI.escaparHtml(fontesTexto || '-')}</strong></div>
           <div class="cartao-sof-infogrid-item"><span>Total Solicitado</span><strong>${UI.formatarMoeda(s.total_solicitado)}</strong></div>
@@ -1707,6 +1710,9 @@ const TelaSof = (function () {
       }
 
       CacheAbas.invalidar('sof');
+      // A SOF pode ter completado a Ação no cadastro da unidade (guardarAcaoNaUnidade_, no servidor).
+      CacheAbas.invalidar('unidades');
+      Api.invalidarCache('listarUnidades');
       // O "último SOF do tipo" acabou de mudar - ver o change de sofTipoSof.
       Api.invalidarCache('obterTemplateSof');
       if (dadosNe) CacheAbas.invalidar('notasEmpenho');
@@ -2588,6 +2594,7 @@ const TelaSof = (function () {
   /** Chamada quando a fila do SEI ou o lote muda uma SOF: atualiza a lista e o lote, se estiverem na tela. */
   async function recarregarSeVisivel() {
     CacheAbas.invalidar('sof');
+    CacheAbas.invalidar('unidades'); // a SOF pode ter completado a Ação no cadastro da unidade
     if (document.getElementById('listaSof')) await Promise.all([carregar(), LoteSof.recarregar()]);
   }
 

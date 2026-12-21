@@ -731,7 +731,8 @@ const SELETORES_PESQUISA_SEI_ = [
 ];
 
 /** Preenche a busca do SEI e submete. Devolve false se não achar o campo. */
-async function pesquisarProcesso_(numero) {
+async function pesquisarProcesso_(numero, soAbrir) {
+  const depois = soAbrir ? "" : " - o documento é criado sozinho quando ele abrir";
   const campo = await aguardarCondicao_(() => {
     for (const seletor of SELETORES_PESQUISA_SEI_) {
       const el = acharEm_(seletor);
@@ -741,7 +742,7 @@ async function pesquisarProcesso_(numero) {
   }, 10000, 400);
 
   if (!campo) {
-    avisarNaTela_("GAOCG: não encontrei a pesquisa do SEI. Abra o processo " + numero + " manualmente - o documento é criado sozinho quando ele abrir.");
+    avisarNaTela_("GAOCG: não encontrei a pesquisa do SEI. Abra o processo " + numero + " manualmente" + depois + ".");
     return false;
   }
 
@@ -752,7 +753,7 @@ async function pesquisarProcesso_(numero) {
   teclar_(campo, "Enter", 13);
   if (campo.form) campo.form.submit();
 
-  avisarNaTela_("GAOCG: pesquisando o processo " + numero + " no SEI. Abra o processo - o documento é criado sozinho.");
+  avisarNaTela_("GAOCG: pesquisando o processo " + numero + " no SEI." + (soAbrir ? "" : " Abra o processo - o documento é criado sozinho."));
   return true;
 }
 
@@ -766,10 +767,12 @@ async function tentarPesquisarProcesso_() {
     return;
   }
   if (!alvo || !alvo.numero) return;
+  // Tela de login: guarda para a página que abrir depois dela.
+  if (document.querySelector("input[type=password]") && Date.now() - (alvo.criadoEm || 0) < VALIDADE_PENDENTE_MS_) return;
   // Consome ANTES de pesquisar: submeter o formulário recarrega a página e o
   // content script roda de novo - sem isso, entraria em laço de pesquisa.
   await chrome.storage.local.remove(CHAVE_PROCESSO_ABRIR_).catch(() => {});
-  await pesquisarProcesso_(alvo.numero);
+  if (Date.now() - (alvo.criadoEm || 0) < VALIDADE_PENDENTE_MS_) await pesquisarProcesso_(alvo.numero, alvo.soAbrir);
 }
 
 /* ===================== retomada automática do envio ===================== */
@@ -4560,6 +4563,20 @@ async function tentarNesDepoisDaSof_() {
   if (e.arvore === arvore) sincronizarReciboSei_(arvore);
 }
 
+/**
+ * "Abrir no app" (v0.74.0): abre o painel lateral da extensão com o app já na SOF deste
+ * processo (ver painel.js e o ABRIR_PAINEL_GAOCG do background.js). Se o Chrome não
+ * deixar abrir o painel, abre o app numa aba, na mesma SOF.
+ */
+function abrirProcessoNoPainel_(numeroProcesso) {
+  const reserva = () => window.open("https://gaocg.netlify.app/?processo=" + encodeURIComponent(numeroProcesso || "") + "#sof", "_blank", "noopener");
+  try {
+    chrome.runtime.sendMessage({ type: "ABRIR_PAINEL_GAOCG", processo: numeroProcesso || "" }, resposta => {
+      if (chrome.runtime.lastError || !resposta || !resposta.ok) reserva();
+    });
+  } catch (e) { reserva(); }
+}
+
 function montarCartaoReciboSei_(doc, arvore) {
   const hospedeiro = doc.createElement("div");
   hospedeiro.id = ID_CARTAO_RECIBO_SEI_;
@@ -4570,6 +4587,9 @@ function montarCartaoReciboSei_(doc, arvore) {
       <header class="cabecalho">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="m9 14 2 2 4-4"/></svg>
         <span class="titulo">Criar SOF no APP / Anexar documentos no APP</span>
+        <button type="button" class="icone abrir-painel" title="Abrir este processo no app (painel lateral)" aria-label="Abrir este processo no app (painel lateral)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M17 9h1M17 12h1"/></svg>
+        </button>
         <button type="button" class="icone recarregar" title="Conferir de novo SOF, NE, LE e OB" aria-label="Conferir de novo SOF, NE, LE e OB">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
@@ -4595,6 +4615,7 @@ function montarCartaoReciboSei_(doc, arvore) {
     guardarCartaoMinimizado_(CHAVE_RECIBO_SEI_MINIMIZADO_, minimizado);
   });
   raiz.querySelector(".recarregar").addEventListener("click", () => recarregarCartaoReciboSei_(doc));
+  raiz.querySelector(".abrir-painel").addEventListener("click", () => abrirProcessoNoPainel_(arvore.numeroProcesso));
 
   const referencia = doc.getElementById(ID_CARTAO_RECIBO_APP_) || doc.getElementById(ID_CARTAO_ACOMPANHAMENTO_) || doc.getElementById(ID_CARTAO_ANOTACAO_) || pontoDosCartoes_(doc);
   if (referencia && referencia.parentNode) referencia.parentNode.insertBefore(hospedeiro, referencia.nextSibling);

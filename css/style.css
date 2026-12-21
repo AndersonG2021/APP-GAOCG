@@ -1154,7 +1154,7 @@ input.rel-input { min-width: 200px; flex: 1; }
 .srap-sec { font-size: 13px; font-weight: 700; margin: 18px 0 8px; color: var(--cinza-900); }
 .srap-cab .srap-sec, .srap-previa .srap-sec { margin-top: 0; }
 .srap-sub { font-size: 12px; font-weight: 700; color: var(--cinza-700); margin: 12px 0 6px; }
-.srap-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.srap-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
 .srap-largo { grid-column: 1 / -1; }
 .srap-op { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .srap-op label { border: 1px solid var(--cinza-300); border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px; display: flex; gap: 6px; align-items: center; }
@@ -1188,9 +1188,14 @@ input.rel-input { min-width: 200px; flex: 1; }
 .srap-msg { margin-right: auto; font-size: 13px; flex: 1 1 260px; }
 .srap-msg.srap-erro { color: var(--vermelho); font-weight: 600; }
 @media (max-width: 900px) {
-  .srap-grade { grid-template-columns: 1fr; height: auto; }
+  .srap-grade { grid-template-columns: minmax(0, 1fr); height: auto; }
   .srap-form { border-right: 0; overflow: visible; }
 }
+
+.link-sei { color: var(--azul); text-decoration: underline; text-underline-offset: 2px; }
+.link-sei:hover { text-decoration-thickness: 2px; }
+.link-sei:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; border-radius: 3px; }
+.link-sei[aria-busy="true"] { cursor: progress; opacity: .6; }
 
 /* ===== Lote de SOFs (js/lote-sof.js) ===== */
 .lote-abas { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--cinza-300); }

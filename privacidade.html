@@ -30,7 +30,7 @@
     <li><strong>Conteúdo do processo aberto no SEI:</strong> documentos e dados da árvore do processo (SOF, Notas de Empenho, liquidações, recibos, andamento, unidade, credor, CNPJ, valores e nomes de quem assina ou de analistas da unidade). Ela lê esses dados quando você está com o processo aberto ou quando você clica em "Buscar reforços no SEI" no app.</li>
     <li><strong>Busca de reforços no SEI:</strong> ao seu clique, a extensão usa a sua própria sessão do SEI para pesquisar, em segundo plano, os processos das Notas de Empenho escolhidas no app. Ela baixa e lê as Notas de Empenho dentro do seu navegador, para mostrar os reforços que ainda não estão no app.</li>
     <li><strong>Ordens Bancárias do E-fisco:</strong> consultadas com a sua própria sessão do E-fisco, para mostrar quais OBs pagas das Notas de Empenho ainda não estão no app. O PDF dessas OBs é baixado e lido dentro do seu navegador, só para mostrar a competência.</li>
-    <li><strong>Sessão do app GAOCG:</strong> o token de acesso do app, recebido quando você entra no app. Ele fica guardado só na memória do navegador e é apagado quando o navegador é fechado ou quando você sai do app. A extensão nunca lê nem guarda senhas.</li>
+    <li><strong>Sessão do app GAOCG:</strong> o token de acesso do app e o seu nome e perfil no app, recebidos quando você entra nele e usados também para abrir o app no painel lateral. Eles ficam guardados só na memória do navegador e são apagados quando o navegador é fechado ou quando você sai do app. A extensão nunca lê nem guarda senhas.</li>
     <li><strong>Preferências e controles locais:</strong> funções ligadas ou desligadas, cartões minimizados e a lista de OBs encontradas, com os dados da consulta e a competência. Ficam só no seu navegador.</li>
   </ul>
 
@@ -42,7 +42,7 @@
     <li><strong>Ao abrir um processo no SEI, sem clique:</strong> com você logado no app e os cartões da extensão ligados, ela envia o número do processo e os dados do Acompanhamento Especial, para o app localizar os cadastros. Se o processo já estiver num recibo do app, as Notas de Liquidação e as Ordens Bancárias da árvore são enviadas e anexadas a ele quando os dados conferem. Na unidade SES-GAOCG, a SOF é enviada para leitura e, se o processo já tiver SOF no app, as Notas de Empenho são enviadas e anexadas a ela.</li>
     <li><strong>Só com o seu clique:</strong> criar ou completar uma SOF, cadastrar um recibo e anexar no app uma Ordem Bancária encontrada no E-fisco. O PDF dessa OB só é enviado ao app depois que você escolhe anexá-la. Na busca de reforços no SEI, o app recebe a lista encontrada (número, valores e nome do documento), e o PDF só é enviado para os reforços que você marcar e anexar.</li>
   </ul>
-  <p>O envio automático pode ser desligado no painel da extensão (ícone GAOCG), nos itens "Acompanhamento Especial" e "Criar SOF no APP / Anexar documentos no APP". As gravações no SEI (anexar documentos, atribuir processo) só acontecem por uma ação sua.</p>
+  <p>O envio automático pode ser desligado nas configurações da extensão (ícone GAOCG, botão de engrenagem), nos itens "Acompanhamento Especial" e "Criar SOF no APP / Anexar documentos no APP". As gravações no SEI (anexar documentos, atribuir processo) só acontecem por uma ação sua.</p>
 
   <h2>O que a extensão não faz</h2>
   <ul>

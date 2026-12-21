@@ -3258,3 +3258,10 @@ Pedido do usuário: mostrar o nome do usuário em vez do código na coluna Usuá
 - **Backend** (`gaocg-supabase`): `lote.ts`, tabelas `sof_lote` e `sof_programacoes`, migração do pg_cron, e a ação `avisarProgramacao` no Apps Script "Arquivos GAOCG" (e-mail).
 - **Publicado em 2026-12-21:** 2 migrações, função `api`, "Arquivos GAOCG" @7 e site. Falta o `gaocg-sistema` (dgmcg) e a 0.73.0 na Chrome Web Store (permissão nova `power`).
 - **Testado** no SEI simulado (`app-fila-sei`, agora com o backend de verdade num banco embutido) e em `gaocg-supabase/teste/lote.mjs`. **Não testado:** pg_cron, e-mail, notificações, alarme e bloqueio da suspensão no Chrome real.
+
+## Painel lateral, link do SEI e campos guardados (2026-12-21, extensão 0.74.0, PUBLICADO no origin, no Netlify e no Supabase)
+- **Painel lateral:** o ícone da extensão abre o app (gaocg.netlify.app) ao lado do SEI; as configurações ficam na engrenagem. Detalhes no README da extensão. O site precisa ser publicado junto: a entrada sem novo login está em `js/app.js`.
+- **Número do processo como link** nos cards de SOF e nos Recibos (`SeiBridge.linkProcesso`, `ABRIR_PROCESSO_SEI`). Sem a extensão 0.74.0, copia o número e abre o SEI.
+- **Ação, subação e grupo de despesa** digitados numa SOF vão para o cadastro da unidade, na Seção de Ação do tipo da SOF (`guardarAcaoNaUnidade_`, `unidades.ts`), quando a SOF é salva ou enviada. Só completa o que está vazio; não troca valor cadastrado. SOF lida do SEI não altera a unidade. O detalhe do card da unidade mostra os três campos.
+- **Demais obrigatórios** da Nova SOF: vêm do cadastro ou da SOF mais recente da unidade com o campo preenchido, incluindo o que foi digitado em SOFs do lote. Ação, subação e grupo só são aproveitados de SOF do mesmo tipo.
+- **Testado** no SEI simulado, no painel simulado (largura de 360 px) e em `gaocg-supabase/teste/acao-na-unidade.mjs` e `lote.mjs`. **Não testado:** painel no Chrome real e link no SEI real.
