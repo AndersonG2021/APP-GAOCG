@@ -548,7 +548,7 @@ const SofRapida = (function () {
         <details class="srap-demais" data-x="detDemais"><summary>Demais campos da SOF <span data-x="contaDemais"></span></summary><div data-x="demais"></div></details>
 
         <div class="srap-sec">Bloco de assinatura no SEI</div>
-        <div class="campo"><div class="srap-bloco"><select data-x="bloco" aria-label="Bloco de assinatura"><option value="">Não incluir em bloco</option></select>
+        <div class="campo"><div class="srap-sel-sei"><select data-x="bloco" aria-label="Bloco de assinatura"><option value="">Não incluir em bloco</option></select>
           <button type="button" class="botao" data-a="blocos" title="Ler de novo os blocos no SEI">Atualizar</button></div>
           <div class="ajuda" data-x="aBloco"></div></div>
       </form>

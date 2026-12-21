@@ -1218,8 +1218,8 @@ input.rel-input { min-width: 200px; flex: 1; }
 .lote-tabela td:nth-child(7) { width: 170px; }
 .lote-bloco { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .lote-bloco select { max-width: 240px; font: inherit; padding: 6px 8px; border: 1px solid var(--cinza-300); border-radius: 8px; background: var(--superficie, var(--branco)); color: var(--cinza-900); }
-.srap-bloco { display: flex; gap: 8px; }
-.srap-bloco select { flex: 1; min-width: 0; }
+.srap-sel-sei { display: flex; gap: 8px; }
+.srap-sel-sei select { flex: 1; min-width: 0; }
 .lote-tabela input:not([type="checkbox"]), .lote-tabela select, .lote-chips select { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--cinza-300); border-radius: 6px; background: var(--superficie, #fff); color: var(--cinza-900); }
 .lote-tabela td > input + input, .lote-tabela td > select + input { margin-top: 5px; }
 .lote-det { font-size: 12px; color: var(--cinza-700); margin-top: 3px; line-height: 1.4; }
