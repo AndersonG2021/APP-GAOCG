@@ -475,6 +475,13 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
         return;
       }
 
+      if (message && message.type === "LISTAR_BLOCOS_SEI") {
+        const abas = await paginasDasAbasDoSei_();
+        const r = await comLeitorEfisco_(() => pedirAoSei_({ tipo: "LISTAR_BLOCOS", abas: abas }));
+        sendResponse(r.ok ? Object.assign({ ok: true }, r.dados) : { ok: false, erro: r.erro });
+        return;
+      }
+
       if (message && message.type === "ABRIR_PROCESSO_SEI") {
         sendResponse(await abrirProcessoSei_(message.numeroProcesso));
         return;

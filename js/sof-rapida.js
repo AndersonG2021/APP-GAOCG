@@ -210,8 +210,8 @@ const SofRapida = (function () {
       total: total ? 'R$ ' + dinheiro(total) : '',
       extenso: total ? porExtenso(total) : '',
       fontes: !fontes.length ? '' : fontes.length > 1
-        ? 'sendo ' + fontes.map(f => '**R$ ' + dinheiro(porFonte[f]) + '** na fonte **' + f + '**').join(' e ')
-        : 'na fonte **' + fontes[0] + '**',
+        ? 'sendo ' + fontes.map(f => '**R$ ' + dinheiro(porFonte[f]) + '** na fonte **' + (f === 'Outra' ? 'OP Crédito' : f) + '**').join(' e ')
+        : 'na fonte **' + (fontes[0] === 'Outra' ? 'OP Crédito' : fontes[0]) + '**',
       periodo, ano: p ? String(p.i.a) : '',
       complemento: objetos.length === 1 && objetos[0] === 'RATEIO' ? '**Rateio dos Custos Indiretos da Administração Central** do '
         : servico ? '**' + servico + '**, no âmbito do ' : '',
@@ -454,7 +454,7 @@ const SofRapida = (function () {
   function estadoNovo() {
     return {
       proc: 'existe', processo: '', mesmoDe: '', unidadeId: '', objeto: '', tipo: TIPO_REGULAR, empenho: 'novo', ne: '', neSugerida: '',
-      ini: '', fim: '', blocos: [], modeloId: modelos[0].id, texto: '', editado: false, camposDoTextoEditado: null, demais: {}, tocados: {}
+      ini: '', fim: '', blocos: [], modeloId: modelos[0].id, texto: '', editado: false, camposDoTextoEditado: null, demais: {}, tocados: {}, bloco: ''
     };
   }
   const CAMPOS_ESTADO = Object.keys(estadoNovo());
@@ -476,6 +476,7 @@ const SofRapida = (function () {
     if (!modelos.some(m => m.id === e.modeloId)) e.modeloId = modelos[0].id;
     ligar();
     if (linha) { completarVazios(); mostrarEstado(); } else preencherDemais();
+    carregarBlocos();
     pintarPais();
     pintarModelos();
     pintarBlocos();
@@ -545,6 +546,11 @@ const SofRapida = (function () {
         <div class="oculto" data-x="editorModelo"></div>
 
         <details class="srap-demais" data-x="detDemais"><summary>Demais campos da SOF <span data-x="contaDemais"></span></summary><div data-x="demais"></div></details>
+
+        <div class="srap-sec">Bloco de assinatura no SEI</div>
+        <div class="campo"><div class="srap-bloco"><select data-x="bloco" aria-label="Bloco de assinatura"><option value="">Não incluir em bloco</option></select>
+          <button type="button" class="botao" data-a="blocos" title="Ler de novo os blocos no SEI">Atualizar</button></div>
+          <div class="ajuda" data-x="aBloco"></div></div>
       </form>
       <div class="srap-previa"><div class="srap-sec">Como ficará no SEI</div><div data-x="folha"></div></div>
     </div>`;
@@ -567,7 +573,7 @@ const SofRapida = (function () {
         <div class="srap-2">
           <div class="campo"><label>Valor mensal *</label><input data-v type="text" inputmode="decimal" class="campo-moeda" aria-label="Valor mensal" value="${b.valor ? dinheiro(b.valor) : ''}" placeholder="0,00" />
             <div class="ajuda">${esc(b.origem || 'Sem valor anterior: digite.')}${b.outro ? `. No cadastro: R$ ${dinheiro(b.outro)} <button type="button" class="srap-link" data-a="usar-cadastro">usar este</button>` : ''}</div></div>
-          <div class="campo"><label>Fonte *</label><select data-f aria-label="Fonte">${fontes.map(f => opcao(f, b.fonte)).join('')}</select></div>
+          <div class="campo"><label>Fonte *</label><select data-f aria-label="Fonte">${fontes.map(f => `<option value="${f}" ${f === b.fonte ? 'selected' : ''}>${f === 'Outra' ? 'OP Crédito' : f}</option>`).join('')}</select></div>
         </div>
         <div class="srap-meses">${MESES.map((m, k) => `<div><label>${m.slice(0, 3)}</label><input data-m="${k + 1}" type="text" inputmode="decimal" class="campo-moeda" aria-label="${m}" value="${b.cron[k + 1] ? dinheiro(b.cron[k + 1]) : ''}" ${b.cron[k + 1] === undefined ? 'disabled' : ''} /></div>`).join('')}</div>
         <div class="srap-total"><span>Total solicitado</span><span data-t>R$ ${dinheiro(somaBloco(b))}</span></div>
@@ -720,6 +726,12 @@ const SofRapida = (function () {
     r.addEventListener('input', ev => {
       const t = ev.target;
       if (e !== meu) return;
+      if (t.dataset.x === 'bloco') {
+        e.bloco = t.value;
+        e.tocados.bloco = true;
+        if (meu.sigla) localStorage.setItem('gaocg_bloco_' + meu.sigla, t.value);
+        return;
+      }
       if (t.dataset.d) { e.demais[t.dataset.d] = t.value.trim(); e.tocados[t.dataset.d] = true; atualizar(); return; }
       if (t.dataset.x === 'processo') { e.processo = t.value.trim(); return; }
       if (t.dataset.x === 'ne') { e.ne = t.value.trim(); atualizar(); return; }
@@ -789,6 +801,7 @@ const SofRapida = (function () {
         case 'mod-novo': gravarModelo('novo'); break;
         case 'mod-alterar': gravarModelo('alterar'); break;
         case 'mod-excluir': gravarModelo('excluir'); break;
+        case 'blocos': carregarBlocos(true); break;
         case 'completo':
           if (e.unidadeId && !confirm('O formulário completo abre em branco. Descartar o que foi preenchido aqui?')) break;
           TelaSof.interno.formularioCompleto();
@@ -825,6 +838,26 @@ const SofRapida = (function () {
   }
 
   /** modo: 'salvar' (na lista de SOFs) | 'lote' | 'lote-outra' (mantém o modal para a próxima) | 'enviar' (na hora). */
+  /** Blocos da sigla aberta no SEI. SOF nova começa com o último escolhido nessa sigla. */
+  async function carregarBlocos(forcar) {
+    const meu = e;
+    const pintar = r => {
+      const sel = meu.raiz.querySelector('[data-x="bloco"]');
+      sel.innerHTML = SeiBridge.opcoesBlocosHtml(r, meu.bloco);
+      meu.raiz.querySelector('[data-x="aBloco"]').textContent = !r ? 'Lendo os blocos no SEI...' : !r.ok ? r.erro
+        : 'Sigla aberta: ' + (r.unidade || '?') + '. A SOF entra no bloco depois de criada; o bloco não é disponibilizado.';
+    };
+    pintar(null);
+    const r = await SeiBridge.listarBlocos(forcar);
+    if (e !== meu) return;
+    if (r.ok) {
+      meu.sigla = r.unidade || '';
+      const ultimo = localStorage.getItem('gaocg_bloco_' + meu.sigla) || '';
+      if (!meu.linhaId && !meu.tocados.bloco && !meu.bloco && r.blocos.some(b => b.numero === ultimo)) meu.bloco = ultimo;
+    }
+    pintar(r);
+  }
+
   async function concluir(modo) {
     if (e.ocupado) return;
     const meu = e;
@@ -874,6 +907,10 @@ const SofRapida = (function () {
           : 'Para criar o processo, atualize a extensão GAOCG Conecta para a versão 0.72.0. Por enquanto, use "Só salvar" ou informe um processo que já existe.', true);
         return;
       }
+      if (enviar && meu.bloco && !(await SeiBridge.filaConsultar()).blocos) {
+        avisar('Para incluir em bloco, atualize a extensão GAOCG Conecta para a versão 0.75.0, ou escolha "Não incluir em bloco".', true);
+        return;
+      }
       // Mesmo cuidado do formulário completo: gravada uma vez, novo clique atualiza em vez de criar outra SOF.
       const resposta = meu.salva
         ? await Api.chamar('atualizarSof', { id: meu.salva.id, data: dados })
@@ -884,7 +921,7 @@ const SofRapida = (function () {
       TelaSof.recarregarSeVisivel().catch(() => {});
 
       if (fila === 'ok') {
-        const r = await SeiBridge.filaAdicionar({ sof, html: TelaSof.interno.montarDocumento(sof), rotulo, especificacao, mesmoDe });
+        const r = await SeiBridge.filaAdicionar({ sof, html: TelaSof.interno.montarDocumento(sof), rotulo, especificacao, mesmoDe, bloco: meu.bloco });
         if (!r.ok) throw new Error('A SOF foi salva, mas não entrou na fila do SEI: ' + (r.erro || 'a extensão não respondeu') + '. Clique em enviar de novo.');
         FilaSei.acompanhar();
       } else if (enviar) {
@@ -975,7 +1012,7 @@ const SofRapida = (function () {
       const dados = dadosDaSof();
       return SeiBridge.envioDaSof({
         sof: dados, html: TelaSof.interno.montarDocumento(dados), rotulo: u.nome + ' - ' + e.objeto,
-        especificacao: e.proc === 'novo' ? u.nome : '', mesmoDe: e.proc === 'mesmo' ? e.mesmoDe : ''
+        especificacao: e.proc === 'novo' ? u.nome : '', mesmoDe: e.proc === 'mesmo' ? e.mesmoDe : '', bloco: e.bloco
       });
     });
   }

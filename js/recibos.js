@@ -188,7 +188,7 @@ const TelaRecibos = (function () {
     UI.criarFiltroMultiplo('recFiltroDea', ['SIM', 'NÃO'], null, aplicarFiltros_);
     UI.criarFiltroMultiplo('recFiltroCompetencia', UI.listaCompetencias(), null, aplicarFiltros_);
     UI.criarFiltroMultiplo('recFiltroAno', UI.listaAnos(), null, aplicarFiltros_);
-    UI.criarFiltroMultiplo('recFiltroFonte', ['TESOURO', 'SUS', 'Outra'], null, aplicarFiltros_);
+    UI.criarFiltroMultiplo('recFiltroFonte', [{ valor: 'TESOURO', rotulo: 'TESOURO' }, { valor: 'SUS', rotulo: 'SUS' }, { valor: 'Outra', rotulo: 'OP Crédito' }], null, aplicarFiltros_);
     UI.criarFiltroMultiplo('recFiltroStatus', statusFiltroOpcoes.map(o => o.valor), null, aplicarFiltros_);
     // Competência: só vem marcada quando outra tela pede (ex.: card de Recibos
     // do Dashboard). Pelo menu, a tela abre sem filtro nenhum (2026-11-11,
@@ -1469,7 +1469,7 @@ const TelaRecibos = (function () {
           </div>
           <div class="campo"><label>Contrato de Gestão</label><input id="recContratoGestao" /></div>
           <div class="campo"><label>Parcela Contratual</label><input id="recParcelaContratual" type="text" inputmode="decimal" class="campo-moeda" /></div>
-          <div class="campo"><label>Fonte</label><select id="recFonte"><option value="">-</option><option>TESOURO</option><option>SUS</option><option>Outra</option></select></div>
+          <div class="campo"><label>Fonte</label><select id="recFonte"><option value="">-</option><option>TESOURO</option><option>SUS</option><option value="Outra">OP Crédito</option></select></div>
           <div class="campo"><label>Nota de Empenho</label>
             <select id="recNotaEmpenho"></select>
             <p id="recNeAjuda" class="ajuda oculto"></p>
@@ -2112,7 +2112,7 @@ const TelaRecibos = (function () {
           </div>
           <div class="campo"><label>Contrato de Gestão</label><input id="recEdContratoGestao" value="${UI.escaparHtml(recibo.contrato_gestao)}" /></div>
           <div class="campo"><label>Parcela Contratual</label><input id="recEdParcelaContratual" type="text" inputmode="decimal" class="campo-moeda" value="${recibo.parcela_contratual}" /></div>
-          <div class="campo"><label>Fonte</label><select id="recEdFonte">${['', 'TESOURO', 'SUS', 'Outra'].map(f => `<option ${recibo.fonte === f ? 'selected' : ''}>${f}</option>`).join('')}</select></div>
+          <div class="campo"><label>Fonte</label><select id="recEdFonte">${['', 'TESOURO', 'SUS', 'Outra'].map(f => `<option value="${f}" ${recibo.fonte === f ? 'selected' : ''}>${f === 'Outra' ? 'OP Crédito' : f}</option>`).join('')}</select></div>
           <div class="campo"><label>Nota de Empenho</label>
             <select id="recEdNotaEmpenho"></select>
             <p id="recEdNeAjuda" class="ajuda oculto"></p>

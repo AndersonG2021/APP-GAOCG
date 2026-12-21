@@ -65,7 +65,7 @@ const TelaRelatorios = (function () {
     unidades: 'Uma linha por unidade.'
   };
   const ROTULO_DIMENSAO_ = { oss: 'OSS', unidade: 'Unidade', fonte: 'Fonte' };
-  const OPCOES_FONTE_ = ['TESOURO', 'SUS', 'Outra'];
+  const OPCOES_FONTE_ = [{ valor: 'TESOURO', rotulo: 'TESOURO' }, { valor: 'SUS', rotulo: 'SUS' }, { valor: 'Outra', rotulo: 'OP Crédito' }];
   // Mesmas opções de OPCOES_SOF_TIPO (js/sof.js).
   const OPCOES_SOF_TIPO_ = ['Emenda Parlamentar Federal/Estadual', 'Investimento', 'Pagamentos Regulares'];
   const FORMATOS_ = [

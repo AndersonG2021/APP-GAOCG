@@ -3266,3 +3266,8 @@ Pedido do usuário: mostrar o nome do usuário em vez do código na coluna Usuá
 - **Demais obrigatórios** da Nova SOF: vêm do cadastro ou da SOF mais recente da unidade com o campo preenchido, incluindo o que foi digitado em SOFs do lote. Ação, subação e grupo só são aproveitados de SOF do mesmo tipo.
 - **Tema POAS** preenchido pelo tipo da unidade (`temaPoasDaUnidade_`, `js/sof.js`): Hospital = HOSPITAIS, UPA = UPAS, UPAE e Carreta = UPAE. Tipo "Outro" fica com o da última SOF. Publicado no origin e no Netlify em 2026-12-21.
 - **Testado** no SEI simulado, no painel simulado (largura de 360 px) e em `gaocg-supabase/teste/acao-na-unidade.mjs` e `lote.mjs`. **Não testado:** painel no Chrome real e link no SEI real.
+
+## 2026-12-21 - código da fonte e bloco de assinatura (ext. 0.75.0; app publicado no origin e no Netlify)
+- Coluna FONTE do documento da SOF: 500 (Tesouro), 600 (SUS), 754 (OP Crédito). O valor gravado continua "Outra"; só o nome mostrado mudou para "OP Crédito".
+- Nova SOF e lote: campo "Bloco de assinatura" (blocos abertos da sigla do SEI; `LISTAR_BLOCOS_SEI`). O número vai em `documento.bloco` e a fila inclui a SOF depois de criá-la (`incluirNoBloco`, `fila-sof.js`, técnica do SEI Monitor). Falha vira aviso, sem recriar a SOF. Não disponibiliza o bloco. Backend não mudou. O formulário completo não tem o campo.
+- Testado no SEI simulado (incluída, recusada, lote). FALTA testar no SEI real.

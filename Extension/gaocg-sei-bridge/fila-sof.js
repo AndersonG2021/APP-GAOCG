@@ -336,7 +336,66 @@ if (!window.gaocgFilaSof_) {
       const salvou = await aguardarCondicao_(apagou, 60000, 300);
       if (salvou) await esperar_(3000); // numa gravação recusada o botão apaga e volta a acender
       if (!salvou || !apagou()) throw new Error("O SEI não confirmou a gravação do texto da SOF.");
-      await avisar({ textoOk: true, aviso: numero ? "" : "Não consegui ler o número que o SEI deu a esta SOF: corrija no documento e no app." });
+      item.aviso = numero ? "" : "Não consegui ler o número que o SEI deu a esta SOF: corrija no documento e no app.";
+      await avisar({ textoOk: true, aviso: item.aviso });
+    }
+
+    /* ---------- 4. bloco de assinatura ---------- */
+
+    /** Endereço com o código da sessão que aparece na tela (ou em `texto`) para `acao` deste documento. */
+    function linkDoDocumento(acao, id, texto) {
+      const padrao = new RegExp("controlador\\.php\\?acao=" + acao + "&[^'\"\\s<>\\\\]*", "g");
+      const doc = texto === undefined ? null : texto;
+      const fontes = doc === null ? documentosDisponiveis_().map(d => [d.documentElement.innerHTML, d.baseURI]) : [[doc, trabalho.contentDocument.baseURI]];
+      for (const [html, base] of fontes) {
+        for (const m of html.replace(/&amp;/g, "&").matchAll(padrao)) {
+          if (new RegExp("[?&]id_documento=" + id + "(?!\\d)").test(m[0])) return new URL(m[0], base).href;
+        }
+      }
+      return "";
+    }
+
+    /** Técnica da extensão SEI Monitor: tela "Incluir em Bloco de Assinatura" do próprio documento. */
+    async function incluirNoBloco(item, avisar) {
+      const numero = String(item.documento.bloco);
+      await abrirProcesso(item, avisar);
+      await avisar({ passo: "Incluindo no bloco " + numero });
+      const id = item.idDocumento;
+      let url = await aguardarCondicao_(() => linkDoDocumento("bloco_escolher", id), 4000, 500);
+      if (!url) {
+        const visao = await aguardarCondicao_(() => linkDoDocumento("arvore_visualizar", id), 20000, 500);
+        if (visao) {
+          const resposta = await fetch(visao, { credentials: "include" });
+          url = linkDoDocumento("bloco_escolher", id, new TextDecoder("iso-8859-1").decode(await resposta.arrayBuffer()));
+        }
+      }
+      if (!url) { // abre o documento na árvore, como um clique, e espera os botões dele
+        for (const d of documentosDisponiveis_()) {
+          const no = d.querySelector('a[href*="id_documento=' + id + '"][target]');
+          if (no) { no.click(); break; }
+        }
+        url = await aguardarCondicao_(() => linkDoDocumento("bloco_escolher", id), 25000, 500);
+      }
+      if (!url) throw new Error('não encontrei o botão "Incluir em Bloco de Assinatura".');
+
+      let doc = await navegar(() => { trabalho.src = url; });
+      let select = doc && doc.getElementById("selBloco");
+      if (!select) throw new Error("o SEI não abriu a tela de inclusão em bloco" + recusa(doc));
+      const opcao = () => Array.from(select.options).find(o => o.value === numero || new RegExp("^\\s*" + numero + "\\b").test(o.text));
+      let escolhida = opcao();
+      if (!escolhida) throw new Error("o bloco não aparece no SEI para este documento (disponibilizado, concluído ou de outra unidade).");
+      if (select.value !== escolhida.value) {
+        doc = await navegar(() => { select.value = escolhida.value; select.form.submit(); });
+        select = doc && doc.getElementById("selBloco");
+        if (!select) throw new Error("a tela de inclusão em bloco não voltou como esperado.");
+        escolhida = opcao();
+        if (escolhida) select.value = escolhida.value;
+      }
+      const botao = doc.getElementById("sbmIncluir");
+      if (!botao) throw new Error('não encontrei o botão "Incluir" da tela de bloco.');
+      doc = await navegar(() => { botao.click(); });
+      const dito = recusa(doc);
+      if (dito !== "." && !/j[aá] (est|consta)/i.test(dito) && /erro|n[aã]o|inv[aá]lid/i.test(dito)) throw new Error("o SEI recusou" + dito);
     }
 
     /* ---------- condução ---------- */
@@ -363,6 +422,13 @@ if (!window.gaocgFilaSof_) {
           await criarDocumento(item, avisar);
         }
         await escreverTexto(item, avisar, retomada);
+        if (item.documento.bloco) {
+          // A SOF já está pronta: falhar aqui só deixa um aviso, para nunca criar outra.
+          let resultado;
+          try { await incluirNoBloco(item, avisar); resultado = "Incluída no bloco " + item.documento.bloco + "."; }
+          catch (erro) { resultado = "A SOF ficou FORA do bloco " + item.documento.bloco + ": " + erro.message + " Inclua pelo SEI."; }
+          await avisar({ aviso: [item.aviso, resultado].filter(Boolean).join(" ") });
+        }
         fim = { situacao: "feito" };
       } catch (erro) {
         fim = { situacao: erro.conferir ? "conferir" : "erro", conferir: erro.conferir || "", erro: String((erro && erro.message) || erro) };

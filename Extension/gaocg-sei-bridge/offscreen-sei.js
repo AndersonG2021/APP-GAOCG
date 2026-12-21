@@ -31,6 +31,7 @@ chrome.runtime.onMessage.addListener((mensagem, remetente, responder) => {
   const tarefa = mensagem.tipo === "LER_NES" ? lerNesDoProcesso_(mensagem.numero, mensagem.abas, mensagem.ignorar)
     : mensagem.tipo === "BAIXAR_PDF" ? baixarPdfSei_(mensagem.url).then(paraBase64_)
     : mensagem.tipo === "ENDERECO_PROCESSO" ? obterPesquisaSei_(mensagem.abas, true).then(p => enderecoDoProcessoSei_(mensagem.numero, p))
+    : mensagem.tipo === "LISTAR_BLOCOS" ? listarBlocosSei_(mensagem.abas)
     : mensagem.tipo === "CONFERIR_LOGIN" ? conferirLogin_(mensagem.url)
     : Promise.reject(new Error("Pedido desconhecido."));
   tarefa

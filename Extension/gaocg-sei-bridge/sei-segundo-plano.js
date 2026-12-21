@@ -95,6 +95,57 @@ async function obterPesquisaSei_(abas, qualquerUnidade) {
   return conferir(Object.assign(form, { origem: "página inicial" }));
 }
 
+/**
+ * Blocos de assinatura da unidade aberta no SEI que ainda aceitam documento (v0.75.0). Só lê a tela
+ * Blocos > Assinatura; o endereço sai do menu de uma página que o SEI entregou.
+ */
+async function listarBlocosSei_(abas) {
+  const seletor = 'a[href*="acao=bloco_assinatura_listar"]';
+  let url = "", unidade = "";
+  for (const aba of abas || []) {
+    const doc = new DOMParser().parseFromString(aba.html, "text/html");
+    const a = doc.querySelector(seletor);
+    if (a) { url = absolutoSei_(a.getAttribute("href"), aba.url); unidade = unidadeDaPaginaSei_(doc); break; }
+  }
+  if (!url) {
+    const inicio = await paginaSei_(URL_SEI_);
+    const a = inicio.doc.querySelector(seletor);
+    if (!a) throw new SemLoginSei_("Entre no SEI neste navegador para ver os blocos.");
+    url = absolutoSei_(a.getAttribute("href"), inicio.url);
+    unidade = unidadeDaPaginaSei_(inicio.doc);
+  }
+
+  const blocos = [], vistos = new Set();
+  const ler = doc => doc.querySelectorAll("#tblBlocos tr").forEach(tr => {
+    const a = tr.querySelector('td[data-label="Número"] a');
+    const numero = a ? a.textContent.trim() : "";
+    if (!numero || vistos.has(numero)) return;
+    vistos.add(numero);
+    const celula = r => ((tr.querySelector('td[data-label="' + r + '"]') || {}).textContent || "").replace(/\s+/g, " ").trim();
+    const concluido = a.classList.contains("ancoraBlocoConcluido") || tr.classList.contains("trVermelha");
+    if (!concluido && /^(gerado|retornado)$/i.test(celula("Estado"))) blocos.push({ numero: numero, descricao: celula("Descrição") });
+  });
+  let pagina = await paginaSei_(url);
+  if (!pagina.doc.getElementById("tblBlocos") && !pagina.doc.getElementById("frmBlocoLista")) throw new Error("Não consegui abrir a lista de blocos do SEI.");
+  unidade = unidadeDaPaginaSei_(pagina.doc) || unidade;
+  ler(pagina.doc);
+  for (let n = 0; n < 15; n++) {
+    const form = pagina.doc.getElementById("frmBlocoLista"), atual = pagina.doc.getElementById("hdnInfraPaginaAtual");
+    if (!pagina.doc.querySelector("#lnkInfraProximaPaginaSuperior, #lnkInfraProximaPaginaInferior") || !form || !atual) break;
+    const campos = new URLSearchParams();
+    for (const c of Array.from(form.querySelectorAll("input[name], select[name]"))) {
+      if (/^(submit|button|image)$/i.test(c.type) || (/^(checkbox|radio)$/i.test(c.type) && !c.checked)) continue;
+      campos.append(c.name, c.value);
+    }
+    campos.set("hdnInfraPaginaAtual", String(Number(atual.value || 0) + 1));
+    const antes = vistos.size;
+    pagina = await paginaSei_(absolutoSei_(form.getAttribute("action"), url), campos);
+    ler(pagina.doc);
+    if (vistos.size === antes) break;
+  }
+  return { unidade: unidade, blocos: blocos };
+}
+
 function enderecoDaArvore_(pagina) {
   const quadro = pagina.doc.querySelector('iframe#ifrArvore, iframe[name="ifrArvore"], iframe[src*="acao=procedimento_visualizar"]');
   const src = quadro && quadro.getAttribute("src");

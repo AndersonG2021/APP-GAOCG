@@ -131,7 +131,7 @@ function acaoNaFila_(sofId, acao, valor) {
 async function pedidoDaFila_(mensagem) {
   if (mensagem.type === "FILA_SOF_CONSULTAR") {
     const fila = await lerFila_();
-    return { ok: true, pausa: fila.pausa, itens: fila.itens.map(itemParaOApp_), programa: true, programacoes: (await lerProgramacoes_()).map(p => p.id) };
+    return { ok: true, pausa: fila.pausa, itens: fila.itens.map(itemParaOApp_), programa: true, blocos: true, programacoes: (await lerProgramacoes_()).map(p => p.id) };
   }
   let resposta = null;
   if (mensagem.type === "FILA_SOF_ADICIONAR") resposta = await adicionarNaFila_(mensagem.item);

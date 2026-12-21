@@ -112,7 +112,7 @@ const TelaNotasEmpenho = (function () {
     UI.criarFiltroMultiplo('neFiltroObjeto', opcoesObjeto.map(o => o.valor), null, aplicarFiltros_);
     UI.criarFiltroMultiplo('neFiltroTipoUnidade', tiposUnidade, null, aplicarFiltros_);
     UI.criarFiltroMultiplo('neFiltroDea', ['SIM', 'NÃO'], null, aplicarFiltros_);
-    UI.criarFiltroMultiplo('neFiltroFonte', OPCOES_FONTE, null, aplicarFiltros_);
+    UI.criarFiltroMultiplo('neFiltroFonte', [{ valor: 'TESOURO', rotulo: 'TESOURO' }, { valor: 'SUS', rotulo: 'SUS' }, { valor: 'Outra', rotulo: 'OP Crédito' }], null, aplicarFiltros_);
     UI.criarFiltroMultiplo('neFiltroAno', UI.listaAnos(), null, aplicarFiltros_);
     UI.criarFiltroMultiplo('neFiltroCompetencia', UI.listaCompetencias(), null, aplicarFiltros_);
     document.getElementById('neFiltroSaldoBaixo').addEventListener('change', aplicarFiltros_);

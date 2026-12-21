@@ -4436,6 +4436,7 @@ function abrirConferenciaSofSei_(item, li) {
   const fontes = (s.fontes || []).map(f => {
     const bloco = elementoConferencia_("div", "fonte");
     const fonte = selectSofSei_(FONTES_SOF_SEI_, f.fonte, "Fonte?");
+    Array.from(fonte.options).forEach(o => { if (o.value === "Outra") o.textContent = "OP Crédito"; });
     const obj = inputSofSei_(f.objeto, "text", "listaObjetosSofSei");
     const duas = elementoConferencia_("div", "duas fonte-obj");
     duas.append(campoSofSei_("Fonte", fonte), campoSofSei_("Objeto da fonte", obj));

@@ -274,8 +274,41 @@ const SeiBridge = (function () {
     return {
       dados: p.sof, rotulo: p.rotulo, mesmoDe: p.mesmoDe || '',
       processoNovo: p.especificacao ? Object.assign({ especificacao: p.especificacao }, PADRAO_PROCESSO_NOVO) : null,
-      documento: documentoDaSof_(p.sof, p.html)
+      // Bloco de assinatura escolhido (v0.75.0): a extensão inclui a SOF nele depois de criar.
+      documento: Object.assign(documentoDaSof_(p.sof, p.html), p.bloco ? { bloco: String(p.bloco) } : {})
     };
+  }
+
+  /* ---- Blocos de assinatura (extensão 0.75.0) ---- */
+
+  let blocosCache_ = null, blocosQuando_ = 0;
+
+  /** { ok, unidade, blocos: [{ numero, descricao }] } da sigla aberta no SEI, ou { ok: false, erro }. */
+  function listarBlocos(forcar) {
+    if (!forcar && blocosCache_ && Date.now() - blocosQuando_ < 60000) return blocosCache_;
+    blocosQuando_ = Date.now();
+    blocosCache_ = (async () => {
+      if (!extensaoDisponivel()) return { ok: false, erro: 'Sem a extensão GAOCG Conecta neste navegador.' };
+      try {
+        const r = await enviarMensagem_({ type: 'LISTAR_BLOCOS_SEI' }, 60000);
+        if (r.ok) return r;
+        return { ok: false, erro: /não suportado/i.test(r.erro || '') ? 'Atualize a extensão GAOCG Conecta para a versão 0.75.0.' : r.erro };
+      } catch (e) {
+        return { ok: false, erro: e.message === ERRO_EXTENSAO_ANTIGA_ ? 'Atualize a extensão GAOCG Conecta para a versão 0.75.0.' : e.message };
+      }
+    })();
+    blocosCache_.then(r => { if (!r.ok) blocosQuando_ = 0; });
+    return blocosCache_;
+  }
+
+  /** <option>s da lista. `atual` fora da lista continua escolhido, com aviso. `vazio` é o texto da primeira. */
+  function opcoesBlocosHtml(r, atual, vazio) {
+    const esc = UI.escaparHtml;
+    const lista = (r && r.ok && r.blocos) || [];
+    const fora = atual && !lista.some(b => String(b.numero) === String(atual));
+    return `<option value="">${esc(vazio || 'Não incluir em bloco')}</option>`
+      + lista.map(b => `<option value="${esc(b.numero)}" ${String(b.numero) === String(atual) ? 'selected' : ''}>${esc(b.numero + (b.descricao ? ' - ' + b.descricao.slice(0, 60) : ''))}</option>`).join('')
+      + (fora ? `<option value="${esc(atual)}" selected>${esc(atual + (r && r.ok ? ' (não está na sigla aberta)' : ''))}</option>` : '');
   }
 
   /** { sof, html, rotulo, especificacao (só para processo novo), mesmoDe (SOF cujo processo novo será usado) }. */
@@ -462,5 +495,5 @@ const SeiBridge = (function () {
   }
 
   return { buscarReforcos, anexarReforco, enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao,
-    PADRAO_PROCESSO_NOVO, situacaoDaFila, envioDaSof, filaAdicionar, filaAdicionarItem, programacaoGuardar, filaConsultar, filaAcao, linkProcesso };
+    PADRAO_PROCESSO_NOVO, situacaoDaFila, envioDaSof, filaAdicionar, filaAdicionarItem, programacaoGuardar, filaConsultar, filaAcao, linkProcesso, listarBlocos, opcoesBlocosHtml };
 })();

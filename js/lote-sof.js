@@ -127,6 +127,38 @@ const LoteSof = (function () {
       ${est.proc === 'existe' ? `<input data-campo="processo" aria-label="Número do processo" placeholder="0000000000.000000/0000-00" value="${esc(est.processo)}" />` : ''}`;
   }
 
+  /* Blocos de assinatura da sigla aberta no SEI (null enquanto lê). */
+  let blocos = null, lendoBlocos = false;
+  async function carregarBlocos() {
+    if (lendoBlocos) return;
+    lendoBlocos = true;
+    const r = await SeiBridge.listarBlocos();
+    lendoBlocos = false;
+    const mudou = JSON.stringify(r) !== JSON.stringify(blocos);
+    blocos = r;
+    if (mudou && painel() && painel().querySelector('.lote-topo')) repintar();
+  }
+
+  /** "Bloco para todas": vale para as marcadas ou, sem marca, para o lote inteiro. */
+  async function blocoParaTodas(valor) {
+    const alvo = dados.itens.filter(l => !marcadas.size || marcadas.has(l.id));
+    alvo.forEach(l => { l.estado = calc().alterarLinha(l.estado, { bloco: valor }); });
+    try {
+      await gravar(alvo);
+      repintar();
+    } catch (err) {
+      UI.toast(err.message, 'erro');
+      await recarregar();
+      if (painel()) pintar();
+    }
+  }
+
+  async function conferirBloco_(ids, fila) {
+    if (!fila.blocos && ids.some(id => (linhaDe(id) || { estado: {} }).estado.bloco)) {
+      throw new Error('Para incluir em bloco, atualize a extensão GAOCG Conecta para a versão 0.75.0. Nada foi enviado.');
+    }
+  }
+
   function linhaHtml(l, listaPais) {
     const est = l.estado;
     const r = calc().resumo(est);
@@ -142,7 +174,8 @@ const LoteSof = (function () {
       <td>${r.blocos === 1 ? `<input data-campo="valor" type="text" inputmode="decimal" class="campo-moeda" aria-label="Valor mensal" placeholder="0,00" value="${r.valor ? calc().dinheiro(r.valor) : ''}" />` : `${reais(r.valor)}<div class="lote-det">Soma de ${r.blocos} objetos: altere em Editar</div>`}
         <div class="lote-det">Total: ${reais(r.total)}</div></td>
       <td><input data-campo="ini" type="date" aria-label="Início do período" value="${esc(est.ini)}" /><input data-campo="fim" type="date" aria-label="Fim do período" value="${esc(est.fim)}" /></td>
-      <td>${processoHtml(l, listaPais)}</td></tr>`;
+      <td>${processoHtml(l, listaPais)}</td>
+      <td><select data-campo="bloco" aria-label="Bloco de assinatura">${SeiBridge.opcoesBlocosHtml(blocos, est.bloco)}</select></td></tr>`;
   }
 
   function pintar() {
@@ -153,13 +186,16 @@ const LoteSof = (function () {
     const itens = dados.itens;
     alvo.innerHTML = `
       <div class="lote-topo"><p class="ajuda">Nada vai ao SEI até você enviar. Corrija direto na linha ou em Editar.</p>
+        ${itens.length ? `<label class="lote-bloco">${marcadas.size ? 'Bloco para as marcadas' : 'Bloco para todas'}
+          <select data-todas="bloco"><option value="__" selected disabled>Selecione...</option>${SeiBridge.opcoesBlocosHtml(blocos, '')}</select></label>` : ''}
         <span class="lote-botoes"><button type="button" class="botao" data-l="uma">+ Adicionar uma</button><button type="button" class="botao" data-l="varias">+ Adicionar várias</button></span></div>
       ${!itens.length ? '<div class="srap-nota lote-vazio">O lote está vazio. Adicione as SOFs que você quer preparar.</div>' : `
       <div class="lote-rolagem"><table class="lote-tabela">
-        <thead><tr><th><input type="checkbox" data-l="todas" aria-label="Marcar todas" ${marcadas.size === itens.length ? 'checked' : ''} /></th><th>Unidade e objeto</th><th>Situação</th><th>Valor mensal</th><th>Período</th><th>Processo</th></tr></thead>
+        <thead><tr><th><input type="checkbox" data-l="todas" aria-label="Marcar todas" ${marcadas.size === itens.length ? 'checked' : ''} /></th><th>Unidade e objeto</th><th>Situação</th><th>Valor mensal</th><th>Período</th><th>Processo</th><th>Bloco de assinatura</th></tr></thead>
         <tbody>${itens.map(l => linhaHtml(l, listaPais)).join('')}</tbody></table></div>
       <div class="lote-rodape" id="loteRodape"></div>`}`;
     pintarRodape();
+    if (itens.length) carregarBlocos();
   }
 
   function pintarRodape() {
@@ -222,6 +258,7 @@ const LoteSof = (function () {
 
   async function mudar(ev) {
     const t = ev.target;
+    if (t.dataset.todas === 'bloco') { blocoParaTodas(t.value); return; }
     const campo = t.dataset.campo;
     const tr = t.closest('[data-linha]');
     if (!campo || !tr) return;
@@ -493,6 +530,7 @@ const LoteSof = (function () {
     // Confere a extensão ANTES: depois daqui as linhas já são SOFs da lista oficial.
     const fila = await SeiBridge.filaConsultar();
     if (!fila.programa) throw new Error(semExtensao(fila) + ' Nada foi enviado.');
+    await conferirBloco_(ids, fila);
     await atualizarDocumentos(ids, diaIso(new Date()));
     const { itens } = await Api.chamar('enviarLote', { ids });
     const fora = [];
@@ -517,6 +555,7 @@ const LoteSof = (function () {
   async function programarEnvio(ids, quando, email) {
     const ext = await SeiBridge.filaConsultar();
     if (!ext.programa) throw new Error(semExtensao(ext));
+    await conferirBloco_(ids, ext);
     await atualizarDocumentos(ids, diaIso(quando));
     const p = await Api.chamar('programarLote', { ids, quando: quando.toISOString(), email });
     const r = await SeiBridge.programacaoGuardar(p);

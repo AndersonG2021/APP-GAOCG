@@ -5,6 +5,9 @@
 
 const TelaSof = (function () {
   const OPCOES_FONTE = ['TESOURO', 'SUS', 'Outra'];
+  // "Outra" é o valor gravado; o nome mostrado é "OP Crédito". No documento do SEI vai o código da fonte.
+  const nomeFonte_ = f => (f === 'Outra' ? 'OP Crédito' : f);
+  const CODIGOS_FONTE_ = { TESOURO: '500', SUS: '600', Outra: '754' };
   const OPCOES_SOF_TIPO = ['Emenda Parlamentar Federal/Estadual', 'Investimento', 'Pagamentos Regulares'];
   const NOVO_OBJETO_VALOR_ = '__novo_objeto__';
   const ETAPAS_ANDAMENTO = [
@@ -180,7 +183,7 @@ const TelaSof = (function () {
     UI.criarFiltroMultiplo('sofFiltroTipoUnidade', tiposUnidade, null, aplicarFiltros_);
     UI.criarFiltroMultiplo('sofFiltroTipoSof', OPCOES_SOF_TIPO, null, aplicarFiltros_);
     UI.criarFiltroMultiplo('sofFiltroDea', ['SIM', 'NÃO'], null, aplicarFiltros_);
-    UI.criarFiltroMultiplo('sofFiltroFonte', OPCOES_FONTE, null, aplicarFiltros_);
+    UI.criarFiltroMultiplo('sofFiltroFonte', OPCOES_FONTE.map(f => ({ valor: f, rotulo: nomeFonte_(f) })), null, aplicarFiltros_);
     UI.criarFiltroMultiplo('sofFiltroAno', UI.listaAnos(), null, aplicarFiltros_);
     if (opts && opts.semNe) document.getElementById('sofFiltroSemNe').checked = true;
     // Vindo do painel da extensão (js/app.js, destinoDoEndereco_): busca pelo processo.
@@ -332,7 +335,7 @@ const TelaSof = (function () {
   function cartaoSofHtml(s) {
     const unidade = unidades.find(u => u.id === s.unidade_id);
     const pct = percentualAndamento(s);
-    const fontesTexto = (s.fontes || []).map(f => f.fonte).filter(Boolean).join(', ');
+    const fontesTexto = (s.fontes || []).map(f => nomeFonte_(f.fonte)).filter(Boolean).join(', ');
     return `
       <div class="cartao-sof ${modoSelecaoLote ? 'em-selecao-lote' : ''}" data-id="${s.id}">
         <div class="cartao-sof-topo">
@@ -1292,7 +1295,7 @@ const TelaSof = (function () {
           <div class="campo"><label>Fonte</label>
             <select class="linha-fonte-select">
               <option value="">-</option>
-              ${OPCOES_FONTE.map(f => `<option ${item.fonte === f ? 'selected' : ''}>${f}</option>`).join('')}
+              ${OPCOES_FONTE.map(f => `<option value="${f}" ${item.fonte === f ? 'selected' : ''}>${nomeFonte_(f)}</option>`).join('')}
             </select>
           </div>
           <div class="campo"><label>Objeto</label>${TelaListas.selectObjetoHtml('linha-fonte-objeto', opcoesObjetoAtuais, item.objeto)}</div>
@@ -1887,7 +1890,7 @@ const TelaSof = (function () {
 
     const linhasOriginais = naoReforco.map(n => `
       <tr data-id="${n.id}">
-        <td>${n.tipo}</td><td>${UI.escaparHtml(n.numero_ne || '-')}</td><td>${UI.escaparHtml(n.fonte || '-')}</td>
+        <td>${n.tipo}</td><td>${UI.escaparHtml(n.numero_ne || '-')}</td><td>${UI.escaparHtml(nomeFonte_(n.fonte) || '-')}</td>
         <td>${UI.escaparHtml(n.objeto || '-')}</td><td>${UI.formatarMoeda(n.valor)}</td><td>${UI.escaparHtml(n.tipo === 'original' ? periodoNeMae_(n, sof) : (n.periodo || '-'))}</td>
         <td>${n.arquivo_url ? `<a href="${UI.escaparHtml(n.arquivo_url)}" target="_blank" rel="noopener" class="botao">Ver arquivo</a>` : '-'}</td>
         <td><button type="button" class="botao-icone excluir" data-acao="excluir-ne" data-id="${n.id}" title="Excluir">${ICONE_LIXEIRA}</button></td>
@@ -1897,7 +1900,7 @@ const TelaSof = (function () {
       const primeira = porNumeroNe[numeroNe][0];
       return agruparReforcosPorNumeroSof_(porNumeroNe[numeroNe]).map(g => `
         <tr data-ids="${g.ids.join(',')}">
-          <td>reforco</td><td>${UI.escaparHtml(g.numero_ne_reforco || numeroNe || '-')}</td><td>${UI.escaparHtml(primeira.fonte || '-')}</td>
+          <td>reforco</td><td>${UI.escaparHtml(g.numero_ne_reforco || numeroNe || '-')}</td><td>${UI.escaparHtml(nomeFonte_(primeira.fonte) || '-')}</td>
           <td>${UI.escaparHtml(primeira.objeto || '-')}</td><td>${UI.formatarMoeda(g.valor_total)}</td>
           <td>${g.meses.length ? g.meses.map(m => NOMES_MESES_ABREV_FONTE_[m - 1]).join('/') : '-'}</td>
           <td>${g.arquivo_url ? `<a href="${UI.escaparHtml(g.arquivo_url)}" target="_blank" rel="noopener" class="botao">Ver arquivo</a>` : '-'}</td>
@@ -1935,7 +1938,7 @@ const TelaSof = (function () {
       <div class="grade-3">
         <div class="campo"><label>Tipo</label><select id="neTipo"><option value="original">Original</option><option value="reforco">Reforço</option></select></div>
         <div class="campo"><label>Número</label><div id="neNumeroContainer">${camposNumeroNeHtml(notas, 'original')}</div></div>
-        <div class="campo"><label>Fonte</label><select id="neFonte"><option value="">-</option>${fontesDisponiveis.map(f => `<option>${UI.escaparHtml(f)}</option>`).join('')}</select></div>
+        <div class="campo"><label>Fonte</label><select id="neFonte"><option value="">-</option>${fontesDisponiveis.map(f => `<option value="${UI.escaparHtml(f)}">${UI.escaparHtml(nomeFonte_(f))}</option>`).join('')}</select></div>
       </div>
       <div class="grade-3" id="neCamposManuais">
         <div class="campo"><label>Objeto</label><select id="neObjeto"><option value="">Selecione a fonte primeiro</option></select></div>
@@ -2491,7 +2494,7 @@ const TelaSof = (function () {
       const porMes = {};
       (f.cronograma || []).forEach(c => { porMes[c.mes] = c.valor; });
       const celulasMeses = Array.from({ length: 12 }, (_, i) => `<td>${porMes[i + 1] ? UI.formatarMoeda(porMes[i + 1]) : '&nbsp;'}</td>`).join('');
-      return `<tr><td>${UI.escaparHtml(f.codigo_poas || '') || '&nbsp;'}</td><td>${UI.escaparHtml(f.fonte || '') || '&nbsp;'}</td>${celulasMeses}<td>${UI.formatarMoeda(totalPorCronograma_(f))}</td></tr>`;
+      return `<tr><td>${UI.escaparHtml(f.codigo_poas || '') || '&nbsp;'}</td><td>${UI.escaparHtml(CODIGOS_FONTE_[f.fonte] || f.fonte || '') || '&nbsp;'}</td>${celulasMeses}<td>${UI.formatarMoeda(totalPorCronograma_(f))}</td></tr>`;
     }).join('') + Array.from({ length: Math.max(0, LINHAS_MINIMAS_CRONOGRAMA - fontes.length) }, () => `<tr>${celulasEmBranco_(15)}</tr>`).join('');
 
     const manutencaoHtml = linhasManutencao.map(l =>
