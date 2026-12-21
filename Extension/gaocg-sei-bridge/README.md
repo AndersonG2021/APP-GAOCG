@@ -20,6 +20,21 @@ Não existe servidor intermediário: a extensão fala diretamente com a aba do
 navegador que já está autenticada no SEI. Só funciona no mesmo navegador, com
 o SEI aberto e logado.
 
+## Envio programado de SOFs (v0.73.0)
+
+`programacoes-background.js`: o app programa um grupo de SOFs do Lote e entrega a chave dessa
+programação (`PROGRAMACAO_SOF_GUARDAR`), guardada em `chrome.storage.local`.
+
+- A partir de 35 minutos antes: confere o login do SEI (`CONFERIR_LOGIN` no `offscreen-sei.js`), avisa em
+  30, 20 e 10 minutos se não houver, e conta ao servidor que o computador está acordado (`progVerificar`).
+  Se parar de contar, o servidor avisa por e-mail.
+- Na hora: `progEnviar` devolve as SOFs como estão naquele momento, e elas entram na fila. Processo e
+  número são gravados com a chave (`progGravar`), sem depender da sessão do app.
+- Sem conseguir em 15 minutos, não envia mais sozinha: as SOFs continuam no lote.
+- Permissão `power`: impede a suspensão automática perto da hora e durante o envio. Fechar a tampa ainda
+  suspende.
+- Ação `devolver` da fila: tira a SOF para voltar ao lote, só se nada dela nasceu no SEI.
+
 ## Fila de SOFs em segundo plano (v0.72.0)
 
 O modal "Nova SOF" do app manda a SOF pronta para a fila da extensão, que cria o processo (se for

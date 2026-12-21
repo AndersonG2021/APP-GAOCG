@@ -43,7 +43,7 @@ const SeiBridge = (function () {
   const ID_LOJA_ = 'jpnlbheeohpelghadckfnlbpeekdobhg';
   const CHAVE_ID_LOCAL_ = 'gaocg_sei_extension_id';
   let idQueRespondeu_ = '';
-  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.72.0 ou mais nova.';
+  const ERRO_EXTENSAO_ANTIGA_ = 'A extensão GAOCG Conecta está desatualizada. Atualize para a versão 0.73.0 ou mais nova.';
 
   /** IDs a tentar, em ordem: o do localStorage, o último que respondeu, o da loja e o fixo da pasta. */
   function idsExtensao_() {
@@ -267,24 +267,40 @@ const SeiBridge = (function () {
     }
   }
 
+  /** Tudo o que falta para uma SOF do lote ser enviada, agora ou na hora programada (guardado com ela no servidor). */
+  function envioDaSof(p) {
+    return {
+      dados: p.sof, rotulo: p.rotulo, mesmoDe: p.mesmoDe || '',
+      processoNovo: p.especificacao ? Object.assign({ especificacao: p.especificacao }, PADRAO_PROCESSO_NOVO) : null,
+      documento: documentoDaSof_(p.sof, p.html)
+    };
+  }
+
   /** { sof, html, rotulo, especificacao (só para processo novo), mesmoDe (SOF cujo processo novo será usado) }. */
-  async function filaAdicionar(p) {
-    try {
-      return await enviarMensagem_({
-        type: 'FILA_SOF_ADICIONAR',
-        item: {
-          sofId: String(p.sof.id), rotulo: p.rotulo, numeroProcesso: p.sof.sei || '', mesmoDe: p.mesmoDe || '',
-          processoNovo: p.especificacao ? Object.assign({ especificacao: p.especificacao }, PADRAO_PROCESSO_NOVO) : null,
-          documento: documentoDaSof_(p.sof, p.html)
-        }
-      });
-    } catch (e) { return { ok: false, erro: e.message }; }
+  function filaAdicionar(p) {
+    const envio = envioDaSof(p);
+    return filaAdicionarItem({
+      sofId: String(p.sof.id), rotulo: envio.rotulo, numeroProcesso: p.sof.sei || '', mesmoDe: envio.mesmoDe,
+      processoNovo: envio.processoNovo, documento: envio.documento
+    });
+  }
+
+  /** `item` já no formato da fila (o que enviarLote devolve). */
+  async function filaAdicionarItem(item) {
+    try { return await enviarMensagem_({ type: 'FILA_SOF_ADICIONAR', item }); }
+    catch (e) { return { ok: false, erro: e.message }; }
+  }
+
+  /** Entrega à extensão deste computador um envio programado: { id, chave, quando }. */
+  async function programacaoGuardar(p) {
+    try { return await enviarMensagem_({ type: 'PROGRAMACAO_SOF_GUARDAR', id: p.id, chave: p.chave, quando: p.quando }, 15000); }
+    catch (e) { return { ok: false, erro: e.message }; }
   }
 
   async function filaConsultar() {
     if (!extensaoDisponivel()) return { ok: false };
     try { return await enviarMensagem_({ type: 'FILA_SOF_CONSULTAR' }, 8000); }
-    catch (e) { return { ok: false, tentarDeNovo: /não respondeu/.test(e.message) }; }
+    catch (e) { return { ok: false, tentarDeNovo: /não respondeu/.test(e.message), antiga: e.message === ERRO_EXTENSAO_ANTIGA_ }; }
   }
 
   async function filaAcao(sofId, acao, valor) {
@@ -409,5 +425,5 @@ const SeiBridge = (function () {
   }
 
   return { buscarReforcos, anexarReforco, enviarSof, extensaoDisponivel, consultarNumeroSof, prepararHtmlParaEditor_, compartilharSessao,
-    PADRAO_PROCESSO_NOVO, situacaoDaFila, filaAdicionar, filaConsultar, filaAcao };
+    PADRAO_PROCESSO_NOVO, situacaoDaFila, envioDaSof, filaAdicionar, filaAdicionarItem, programacaoGuardar, filaConsultar, filaAcao };
 })();

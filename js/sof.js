@@ -119,7 +119,12 @@ const TelaSof = (function () {
           <button class="botao primario" id="btnNovoSof">+ Nova SOF</button>
         </div>
       </div>
-      <div class="painel">
+      <div class="lote-abas" role="tablist">
+        <button type="button" role="tab" data-aba-sof="lista" aria-selected="true">SOFs</button>
+        <button type="button" role="tab" data-aba-sof="lote" aria-selected="false">Lote <span id="contaLoteSof"></span></button>
+      </div>
+      <div id="painelLoteSof" class="painel oculto"></div>
+      <div class="painel" id="painelListaSof">
         <div class="barra-filtros">
           <div class="campo campo-busca-livre"><label for="sofBusca">Busca livre</label>
             <input type="text" id="sofBusca" placeholder="Unidade, nº SOF, nº do processo SEI, valor..." />
@@ -152,6 +157,7 @@ const TelaSof = (function () {
       this.disabled = true;
       try { await SofRapida.abrir(unidades); } finally { this.disabled = false; }
     });
+    LoteSof.ligar(unidades);
     document.getElementById('btnGerarRelatorioSof').addEventListener('click', abrirGerarRelatorio);
     document.getElementById('btnModoSelecaoLoteSof').addEventListener('click', () => alternarModoSelecaoLote_());
     document.getElementById('btnCancelarSelecaoLoteSof').addEventListener('click', () => alternarModoSelecaoLote_(false));
@@ -2579,10 +2585,10 @@ const TelaSof = (function () {
 </html>`;
   }
 
-  /** Chamada quando a fila do SEI muda uma SOF (js/fila-sei.js): atualiza a lista, se ela estiver na tela. */
+  /** Chamada quando a fila do SEI ou o lote muda uma SOF: atualiza a lista e o lote, se estiverem na tela. */
   async function recarregarSeVisivel() {
     CacheAbas.invalidar('sof');
-    if (document.getElementById('listaSof')) await carregar();
+    if (document.getElementById('listaSof')) await Promise.all([carregar(), LoteSof.recarregar()]);
   }
 
   return {

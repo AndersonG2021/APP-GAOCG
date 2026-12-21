@@ -464,7 +464,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
         return;
       }
 
-      const daFila = message && await pedidoDaFila_(message);
+      const daFila = message && (await pedidoDaFila_(message) || await pedidoDeProgramacao_(message));
       if (daFila) {
         sendResponse(daFila);
         return;
@@ -615,6 +615,7 @@ async function anexarReforcoSei_(idDocumento) {
  *   nem pergunta se ela estiver aberta numa aba (pedido do usuário, v0.62.1).
  * ===================================================================== */
 importScripts("fila-background.js"); // lerFila_, pedidoDaFila_ (SOFs em segundo plano)
+importScripts("programacoes-background.js"); // pedidoDeProgramacao_ (envio programado de SOFs)
 importScripts("obs-comum.js"); // obsForaDoApp_, tiposDosGrupos_, normalizarTipoUnidade_
 const CHAVE_EFISCO_CONFIG_ = "efiscoConfig";        // { ativo, grupos: ["hospital", "upa", "upae_carreta"], intervaloMin }
 const CHAVE_EFISCO_ESTADO_ = "efiscoEstado";        // { situacao, mensagem, ultimaVerificacao, emAndamento, progresso }

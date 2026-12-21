@@ -19,10 +19,18 @@ async function lerNesDoProcesso_(numero, abas, ignorar) {
   return { numeroProcesso: processo.numeroProcesso, pastasComErro: processo.pastasComErro, notas: notas };
 }
 
+/** Envio programado (programacoes-background.js): há alguém logado no SEI? */
+async function conferirLogin_(url) {
+  const pagina = await paginaSei_(url || URL_SEI_);
+  if (!formularioPesquisaSei_(pagina.doc, pagina.url)) throw new SemLoginSei_("Entre no SEI neste navegador.");
+  return true;
+}
+
 chrome.runtime.onMessage.addListener((mensagem, remetente, responder) => {
   if (!mensagem || mensagem.alvo !== "offscreen-sei" || remetente.id !== chrome.runtime.id) return false;
   const tarefa = mensagem.tipo === "LER_NES" ? lerNesDoProcesso_(mensagem.numero, mensagem.abas, mensagem.ignorar)
     : mensagem.tipo === "BAIXAR_PDF" ? baixarPdfSei_(mensagem.url).then(paraBase64_)
+    : mensagem.tipo === "CONFERIR_LOGIN" ? conferirLogin_(mensagem.url)
     : Promise.reject(new Error("Pedido desconhecido."));
   tarefa
     .then(dados => responder({ ok: true, dados: dados }))

@@ -1192,6 +1192,35 @@ input.rel-input { min-width: 200px; flex: 1; }
   .srap-form { border-right: 0; overflow: visible; }
 }
 
+/* ===== Lote de SOFs (js/lote-sof.js) ===== */
+.lote-abas { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--cinza-300); }
+.lote-abas button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 9px 16px; font: inherit; font-weight: 600; color: var(--cinza-700); cursor: pointer; }
+.lote-abas button[aria-selected="true"] { color: var(--azul); border-bottom-color: var(--azul); }
+.lote-abas button:focus-visible, .lote-chips button:focus-visible { outline: 2px solid var(--azul); outline-offset: -2px; }
+.lote-topo, .lote-rodape { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.lote-topo .ajuda { margin: 0; }
+.lote-vazio { margin-top: 12px; }
+.lote-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.lote-rolagem { overflow-x: auto; margin: 12px 0; }
+.lote-tabela { width: 100%; min-width: 940px; border-collapse: collapse; font-size: 13px; }
+.lote-tabela th { text-align: left; font-weight: 600; color: var(--cinza-700); padding: 8px; border-bottom: 1px solid var(--cinza-300); }
+.lote-tabela td { padding: 10px 8px; border-bottom: 1px solid var(--cinza-200); vertical-align: top; }
+.lote-tabela td:nth-child(2) { min-width: 210px; }
+.lote-tabela td:nth-child(3) { width: 165px; }
+.lote-tabela td:nth-child(4) { width: 140px; }
+.lote-tabela td:nth-child(5) { width: 145px; }
+.lote-tabela td:nth-child(6) { width: 225px; }
+.lote-tabela input:not([type="checkbox"]), .lote-tabela select, .lote-chips select { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--cinza-300); border-radius: 6px; background: var(--superficie, #fff); color: var(--cinza-900); }
+.lote-tabela td > input + input, .lote-tabela td > select + input { margin-top: 5px; }
+.lote-det { font-size: 12px; color: var(--cinza-700); margin-top: 3px; line-height: 1.4; }
+.lote-atencao { color: var(--amarelo); }
+.lote-acoes { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; }
+.lote-rodape { border-top: 1px solid var(--cinza-300); padding-top: 12px; font-weight: 600; font-size: 13.5px; }
+.lote-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lote-chips button { border: 1px solid var(--cinza-300); background: none; color: var(--cinza-900); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.lote-chips button[aria-pressed="true"] { background: var(--azul-claro); border-color: var(--azul); font-weight: 600; }
+.lote-chips select { width: auto; max-width: 220px; font-size: 12.5px; }
+
 /* ===== Quadro "Fila do SEI" (js/fila-sei.js) - abaixo dos modais ===== */
 #filaSei { position: fixed; right: 16px; bottom: 16px; z-index: 39; width: min(360px, calc(100vw - 32px)); background: var(--superficie, #fff); color: var(--cinza-900); border: 1px solid var(--cinza-300); border-radius: 10px; box-shadow: var(--sombra-forte); font-size: 12.5px; overflow: hidden; }
 #filaSei .fila-topo { width: 100%; display: flex; justify-content: space-between; gap: 8px; border: 0; background: var(--azul-claro); color: var(--cinza-900); font: inherit; font-weight: 700; padding: 10px 12px; cursor: pointer; }

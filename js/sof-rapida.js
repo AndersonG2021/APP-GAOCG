@@ -5,6 +5,9 @@
  * despesa" e os demais campos são preenchidos a partir da última SOF da unidade e do cadastro, com a
  * prévia do documento ao lado. Regras compartilhadas com o formulário completo ficam em TelaSof.interno.
  *
+ * A SOF pode ir para o Lote (js/lote-sof.js), para ser corrigida e enviada depois junto com outras, ou
+ * ser enviada na hora. As contas e textos daqui servem também às linhas do lote (`interno`, sem modal).
+ *
  * O envio não abre nem troca nenhuma tela do SEI: a SOF é gravada aqui e vai para a fila da extensão
  * (js/fila-sei.js e Extension/gaocg-sei-bridge/fila-sof.js), que cria o processo, se for preciso, e o
  * documento. A assinatura continua manual.
@@ -85,10 +88,10 @@ const SofRapida = (function () {
 
   let base = { unidades: [], sofs: [], objetos: [], oss: [] };
   let modelos = MODELOS_FIXOS.slice();
-  // Última SOF feita nesta tela: { sofId, unidadeId, unidadeNome, numero }. Sem `numero`, o processo é
-  // novo e ainda está sendo criado; `sofId` é então a SOF que o cria.
-  let anterior = null;
-  let e = null; // estado do modal aberto
+  // SOFs do lote que criam um processo e podem ceder o número a outras: id da linha ->
+  // { rotulo, sofId, sei }. `sofId` só depois de enviada; `sei` quando o processo já existe.
+  let pais = {};
+  let e = null; // estado do modal aberto (ou da linha do lote em conta, ver com_)
 
   /* ======================= contas e textos (sem tela) ======================= */
 
@@ -286,7 +289,7 @@ const SofRapida = (function () {
 
   function numeroDoProcesso() {
     if (e.proc === 'existe') return e.processo.trim();
-    return e.proc === 'mesmo' && anterior ? anterior.numero : '';
+    return (e.proc === 'mesmo' && pais[e.mesmoDe] && pais[e.mesmoDe].sei) || '';
   }
 
   function dadosDaSof() {
@@ -313,6 +316,7 @@ const SofRapida = (function () {
     if (!lerPeriodo(e.ini, e.fim)) add('período', '[data-x="ini"]');
     if (e.empenho === 'reforco' && !e.ne) add('nota de empenho a reforçar', '[data-x="ne"]');
     if (e.proc === 'existe' && !processoValido(e.processo)) add(e.processo ? 'número do processo completo (0000000000.000000/0000-00)' : 'número do processo', '[data-x="processo"]');
+    if (e.proc === 'mesmo' && !pais[e.mesmoDe]) add('processo', '[data-x="mesmoDe"]');
     e.blocos.forEach((b, i) => {
       const n = e.blocos.length > 1 ? ' (objeto ' + (i + 1) + ')' : '';
       if (!b.objeto) add('objeto' + n, `[data-i="${i}"] [data-o]`);
@@ -396,26 +400,42 @@ const SofRapida = (function () {
   // Sempre dentro do próprio modal: minimizado, ele perde os ids (ver marcarComoAtivo_, js/app.js).
   const $ = x => e.raiz.querySelector(`[data-x="${x}"]`);
 
-  async function abrir(unidades) {
+  /** Dados que todas as contas usam. `paisDoLote`: ver `pais`. */
+  async function preparar(unidades, paisDoLote) {
     const [todas, objetos, oss] = await Promise.all([
       Api.chamar('listarSof', { page: 1, pageSize: 100000 }),
       TelaListas.obterOpcoes('OBJETO'), TelaListas.obterOpcoes('OSS'), carregarModelos()
     ]);
     base = { unidades, sofs: todas.items || [], objetos: objetos.map(o => o.valor).filter(o => norm(o) !== norm(TES_SUS)), oss: oss.map(o => o.valor) };
-    UI.abrirModal('Nova SOF', corpoHtml(), `
+    pais = paisDoLote || {};
+  }
+
+  function estadoNovo() {
+    return {
+      proc: 'existe', processo: '', mesmoDe: '', unidadeId: '', objeto: '', tipo: TIPO_REGULAR, empenho: 'novo', ne: '', neSugerida: '',
+      ini: '', fim: '', blocos: [], modeloId: modelos[0].id, texto: '', editado: false, camposDoTextoEditado: null, demais: {}, tocados: {}
+    };
+  }
+  const CAMPOS_ESTADO = Object.keys(estadoNovo());
+  /** Só o que se guarda no lote: sem elementos da tela nem controle do modal. */
+  const guardavel = est => JSON.parse(JSON.stringify(Object.fromEntries(CAMPOS_ESTADO.map(c => [c, est[c]]))));
+
+  /** `linha`: { id, estado } do lote, para editar. Sem ela, SOF nova. */
+  async function abrir(unidades, linha) {
+    await LoteSof.prepararBase(unidades);
+    UI.abrirModal(linha ? 'Editar SOF do lote' : 'Nova SOF', corpoHtml(linha), `
       <span class="srap-msg" data-x="msg" role="status"></span>
-      <button type="button" class="botao" data-a="salvar" title="Grava a SOF no app, sem mandar ao SEI">Só salvar</button>
-      <button type="button" class="botao" data-a="outra" title="Envia esta e deixa a unidade, o período e o processo prontos para a próxima">Enviar e fazer outra desta unidade</button>
-      <button type="button" class="botao primario" data-a="enviar">Salvar e enviar ao SEI</button>`, { grande: true });
+      ${linha ? '' : `<button type="button" class="botao" data-a="salvar" title="Grava na lista de SOFs, sem mandar ao SEI">Só salvar</button>
+      <button type="button" class="botao" data-a="lote-outra" title="Guarda esta no lote e mantém unidade, período e processo para a próxima">Salvar no lote e fazer outra</button>`}
+      <button type="button" class="botao" data-a="enviar">Enviar agora ao SEI</button>
+      <button type="button" class="botao primario" data-a="lote" title="Guarda para corrigir e enviar depois. Pode faltar informação">Salvar no lote</button>`, { grande: true });
     const raiz = document.querySelector('#sobreposicaoModal .modal');
     raiz.classList.add('srap-modal');
-    e = {
-      raiz, chave: TelaSof.interno.gerarChave(), salva: null, ocupado: false,
-      proc: 'existe', processo: '', unidadeId: '', objeto: '', tipo: TIPO_REGULAR, empenho: 'novo', ne: '', neSugerida: '', nes: null,
-      ini: '', fim: '', blocos: [], modeloId: modelos[0].id, texto: '', editado: false, demais: {}, tocados: {}
-    };
+    e = Object.assign(estadoNovo(), linha && guardavel(linha.estado), { raiz, chave: TelaSof.interno.gerarChave(), salva: null, ocupado: false, nes: null, linhaId: linha ? linha.id : '' });
+    if (!modelos.some(m => m.id === e.modeloId)) e.modeloId = modelos[0].id;
     ligar();
-    preencherDemais();
+    if (linha) mostrarEstado(); else preencherDemais();
+    pintarPais();
     pintarModelos();
     pintarBlocos();
     pintarDemais();
@@ -424,17 +444,32 @@ const SofRapida = (function () {
     UI.tornarPesquisavel($('obj'));
   }
 
+  /** Linha do lote reaberta: os campos recebem o que foi guardado, sem disparar os preenchimentos automáticos. */
+  function mostrarEstado() {
+    if (e.objeto && !Array.from($('obj').options).some(o => o.value === e.objeto)) $('obj').add(new Option(e.objeto, e.objeto));
+    [['uni', 'unidadeId'], ['obj', 'objeto'], ['tipo', 'tipo'], ['empenho', 'empenho'], ['ne', 'ne'], ['ini', 'ini'], ['fim', 'fim'], ['processo', 'processo']]
+      .forEach(([x, c]) => { $(x).value = e[c]; });
+    if (e.editado) $('texto').innerHTML = marcarPendentes(TelaSof.interno.textoParaHtml(e.texto));
+    sugerirProcessos();
+  }
+
+  function pintarPais() {
+    const ids = Object.keys(pais).filter(id => id !== e.linhaId && (!pais[id].sofId || id === e.mesmoDe));
+    $('mesmoDe').innerHTML = '<option value="">Selecione...</option>' + ids.map(id => `<option value="${esc(id)}" ${id === e.mesmoDe ? 'selected' : ''}>${esc(pais[id].rotulo)}</option>`).join('');
+    e.temPais = ids.length > 0;
+  }
+
   function opcoesObjeto() {
     const lista = base.objetos.slice();
     lista.splice(Math.max(lista.indexOf(TES), lista.indexOf(SUS)) + 1, 0, TES_SUS);
     return lista;
   }
 
-  function corpoHtml() {
+  function corpoHtml(linha) {
     return `
     <div class="srap-grade">
       <form class="srap-form" onsubmit="return false">
-        <div class="srap-cab"><span class="srap-sec">Dados da SOF</span><button type="button" class="srap-link" data-a="completo">Usar o formulário completo</button></div>
+        <div class="srap-cab"><span class="srap-sec">Dados da SOF</span>${linha ? '' : '<button type="button" class="srap-link" data-a="completo">Usar o formulário completo</button>'}</div>
         <div class="campo"><label>Unidade *</label><select data-x="uni" aria-label="Unidade"><option value="">Selecione...</option>${base.unidades.map(u => `<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</select></div>
         <div class="campo"><label>Objeto *</label><select data-x="obj" aria-label="Objeto"><option value="">Selecione...</option>${opcoesObjeto().map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>
         <div class="srap-2">
@@ -450,9 +485,10 @@ const SofRapida = (function () {
         <div class="srap-op">
           <label><input type="radio" name="srapProc" value="existe" checked /> Já existe</label>
           <label><input type="radio" name="srapProc" value="novo" /> Criar um processo novo</label>
-          <label><input type="radio" name="srapProc" value="mesmo" disabled /> Mesmo da SOF anterior</label>
+          <label><input type="radio" name="srapProc" value="mesmo" disabled /> O mesmo de outra SOF do lote</label>
         </div>
         <div class="campo" data-x="cProcesso"><label>Número do processo *</label><input data-x="processo" aria-label="Número do processo" placeholder="0000000000.000000/0000-00" /><div class="srap-sugestoes" data-x="sugProc"></div></div>
+        <div class="campo oculto" data-x="cMesmo"><label>SOF que cria o processo *</label><select data-x="mesmoDe" aria-label="SOF que cria o processo"></select></div>
         <div class="srap-nota oculto" data-x="nProcesso"></div>
 
         <div class="srap-sec">Valores e cronograma</div>
@@ -521,10 +557,11 @@ const SofRapida = (function () {
     $('nProcesso').classList.toggle('oculto', e.proc === 'existe');
     $('nProcesso').innerHTML = e.proc === 'novo'
       ? `A extensão cria o processo na unidade em que o seu SEI estiver:<br><strong>Tipo:</strong> ${esc(pad.tipo)}<br><strong>Especificação:</strong> ${u ? esc(u.nome) : '(nome da unidade)'}<br><strong>Assunto:</strong> ${esc(pad.assunto)} - Contratação e execução de serviço<br><strong>Acesso:</strong> Restrito, ${esc(pad.hipoteseLegal)}`
-      : anterior ? 'Esta SOF vai para o mesmo processo da anterior: <strong>' + esc(anterior.numero || 'o processo novo de ' + anterior.unidadeNome) + '</strong>' : '';
+      : pais[e.mesmoDe] && pais[e.mesmoDe].sei ? 'Processo: <strong>' + esc(pais[e.mesmoDe].sei) + '</strong>' : 'As duas precisam ser enviadas juntas: esta entra no processo assim que ele for criado.';
+    $('cMesmo').classList.toggle('oculto', e.proc !== 'mesmo');
     e.raiz.querySelectorAll('input[name="srapProc"]').forEach(r => {
       r.checked = r.value === e.proc;
-      if (r.value === 'mesmo') r.disabled = !anterior || String(anterior.unidadeId) !== String(e.unidadeId);
+      if (r.value === 'mesmo') r.disabled = !e.temPais;
     });
 
     $('cNe').classList.toggle('oculto', e.empenho !== 'reforco');
@@ -577,11 +614,16 @@ const SofRapida = (function () {
     el.classList.toggle('srap-erro', !!erro);
   }
 
-  function trocarObjeto() {
+  /** Tipo de SOF e valores que o objeto escolhido pede. */
+  function aplicarObjeto() {
     if (norm(e.objeto) === 'PLANODEINVESTIMENTO') e.tipo = TIPO_INVESTIMENTO;
     else if (e.objeto && e.tipo === TIPO_INVESTIMENTO) e.tipo = TIPO_REGULAR;
-    $('tipo').value = e.tipo;
     e.blocos = !e.objeto ? [] : (e.objeto === TES_SUS ? [TES, SUS] : [e.objeto]).map(sugerirBloco);
+  }
+
+  function trocarObjeto() {
+    aplicarObjeto();
+    $('tipo').value = e.tipo;
     redesenhar();
     sugerirNe();
   }
@@ -594,11 +636,14 @@ const SofRapida = (function () {
   }
 
   function trocarUnidade() {
-    if (e.proc === 'mesmo' && (!anterior || String(anterior.unidadeId) !== String(e.unidadeId))) e.proc = 'existe';
     e.nes = null;
+    sugerirProcessos();
+    trocarObjeto();
+  }
+
+  function sugerirProcessos() {
     const numeros = Array.from(new Set(sofsDaUnidade(e.unidadeId).map(s => s.sei).filter(processoValido))).slice(0, 3);
     $('sugProc').innerHTML = numeros.length ? 'Já usados nesta unidade: ' + numeros.map(n => `<button type="button" class="srap-link" data-proc="${esc(n)}">${esc(n)}</button>`).join(' ') : '';
-    trocarObjeto();
   }
 
   /** Reforço: sugere a NE original já cadastrada para o mesmo objeto e fonte (a mais recente). */
@@ -674,6 +719,7 @@ const SofRapida = (function () {
         case 'ini': case 'fim': e[t.dataset.x] = t.value; recalcular(); break;
         case 'empenho': e.empenho = t.value; atualizar(); sugerirNe(); break;
         case 'modelo': trocarModelo(t); break;
+        case 'mesmoDe': e.mesmoDe = t.value; atualizar(); break;
       }
     });
 
@@ -704,7 +750,7 @@ const SofRapida = (function () {
           if (e.unidadeId && !confirm('O formulário completo abre em branco. Descartar o que foi preenchido aqui?')) break;
           TelaSof.interno.formularioCompleto();
           break;
-        case 'salvar': case 'enviar': case 'outra': concluir(t.dataset.a); break;
+        case 'salvar': case 'enviar': case 'lote': case 'lote-outra': concluir(t.dataset.a); break;
       }
     });
   }
@@ -735,20 +781,41 @@ const SofRapida = (function () {
     });
   }
 
-  /** modo: 'salvar' (só no app) | 'enviar' | 'outra' (envia e mantém o modal para a próxima). */
+  /** modo: 'salvar' (na lista de SOFs) | 'lote' | 'lote-outra' (mantém o modal para a próxima) | 'enviar' (na hora). */
   async function concluir(modo) {
     if (e.ocupado) return;
     const meu = e;
     if (meu.raiz.querySelector('.campo-moeda.campo-invalido') || !UI.validarCamposMoeda(meu.raiz)) { avisar('Há um valor que não é número. Confira os campos em vermelho.', true); return; }
     const f = faltando();
-    if (f.length) { mostrarFaltas(f); return; }
+    const noLote = modo === 'lote' || modo === 'lote-outra';
+    // No lote pode faltar informação; sem unidade e objeto a linha não teria nem nome.
+    const impede = noLote ? f.filter(x => /"(uni|obj)"/.test(x.alvo)) : f;
+    if (impede.length) { mostrarFaltas(impede); return; }
+    if (modo === 'enviar' && e.proc === 'mesmo' && !pais[e.mesmoDe].sofId && !pais[e.mesmoDe].sei) {
+      avisar('O processo desta SOF será criado por outra do lote. Salve no lote e envie as duas juntas.', true);
+      return;
+    }
 
     if (textoComTotalAntigo() && !confirm('O texto do objeto da despesa não cita o total atual (R$ ' + dinheiro(totalSof()) + '). Continuar assim mesmo?')) return;
 
     const travar = sim => { meu.ocupado = sim; meu.raiz.querySelectorAll('.modal-rodape button').forEach(b => { b.disabled = sim; }); };
+    if (noLote || meu.linhaId) {
+      travar(true);
+      avisar('Gravando...');
+      try {
+        const id = await LoteSof.guardar(meu.linhaId, guardavel(meu));
+        if (modo === 'lote-outra') { prepararProxima(); return; }
+        if (modo === 'enviar') { await LoteSof.enviarAgora([id]); UI.fecharModal(); return; }
+        UI.toast(f.length ? 'Salva no lote. Falta: ' + f.map(x => x.r).join(', ') + '.' : 'Salva no lote, pronta para enviar.', 'sucesso');
+        UI.fecharModal();
+      } catch (err) {
+        if (e === meu) avisar(err.message, true); else UI.toast(err.message, 'erro');
+      } finally { travar(false); }
+      return;
+    }
     const enviar = modo !== 'salvar';
-    // Processo que ainda não existe: novo, ou o novo da SOF anterior que a extensão está criando.
-    const mesmoDe = e.proc === 'mesmo' && !anterior.numero ? anterior.sofId : '';
+    // Processo que ainda não existe: novo, ou o de outra SOF que a extensão está criando.
+    const mesmoDe = e.proc === 'mesmo' && !pais[e.mesmoDe].sei ? pais[e.mesmoDe].sofId || '' : '';
     const dados = dadosDaSof();
     const u = unidadeAtual();
     const rotulo = u.nome + ' - ' + e.objeto;
@@ -783,9 +850,6 @@ const SofRapida = (function () {
         TelaSof.interno.buscarNumeroSof(sof.id, sof.sei);
       }
 
-      anterior = enviar || dados.sei ? { sofId: mesmoDe || sof.id, unidadeId: meu.unidadeId, unidadeNome: u.nome, numero: dados.sei } : null;
-      base.sofs = [sof].concat(base.sofs.filter(s => s.id !== sof.id));
-      if (modo === 'outra') { prepararProxima(); return; }
       UI.toast(fila === 'ok' ? 'SOF salva. O SEI está sendo preenchido em segundo plano.'
         : 'SOF salva.' + (dados.sei ? '' : ' Ela ficou sem número de processo.'), 'sucesso');
       UI.fecharModal();
@@ -798,22 +862,91 @@ const SofRapida = (function () {
 
   /** Mantém unidade, período, processo e demais campos; objeto, valores e texto recomeçam. */
   function prepararProxima() {
-    Object.assign(e, { chave: TelaSof.interno.gerarChave(), salva: null, proc: 'mesmo', empenho: 'novo', ne: '', neSugerida: '', editado: false });
+    pais = LoteSof.pais();
+    pintarPais();
+    Object.assign(e, { empenho: 'novo', ne: '', neSugerida: '', editado: false });
     $('empenho').value = 'novo';
     $('ne').value = '';
     $('obj').value = '';
     $('obj').dispatchEvent(new Event('change', { bubbles: true }));
     UI.tornarPesquisavel($('obj'));
     e.raiz.querySelector('.srap-form').scrollTop = 0;
-    avisar('Enviada. Escolha o próximo objeto: unidade, período e processo foram mantidos.');
+    avisar('Guardada no lote. Escolha o próximo objeto: unidade, período e processo foram mantidos.');
   }
 
-  /** A extensão terminou de criar um processo novo: as próximas "mesmo processo" já usam o número. */
-  function processoCriado(sofId, numero) {
-    if (!anterior || anterior.sofId !== sofId || anterior.numero) return;
-    anterior.numero = numero;
-    if (e && e.raiz.isConnected && e.proc === 'mesmo' && !e.ocupado) atualizar();
+  /* ======================= linhas do lote (sem modal) ======================= */
+
+  /** Faz contas com o estado de uma linha e devolve o do modal ao lugar. `fn` não pode ser assíncrona. */
+  function com_(estado, fn) {
+    const antes = e;
+    e = estado;
+    try { return fn(); } finally { e = antes; }
   }
 
-  return { abrir, porExtenso, processoCriado };
+  const refazerTexto = () => { if (!e.editado) e.texto = montarTexto(modeloAtual()); };
+
+  /** Estado de uma SOF nova já preenchida. inicial: { unidadeId, objeto, ini, fim, proc, mesmoDe }. */
+  function novaLinha(inicial) {
+    const est = Object.assign(estadoNovo(), inicial);
+    return com_(est, () => { aplicarObjeto(); preencherDemais(); refazerTexto(); return guardavel(est); });
+  }
+
+  /** Aplica o que foi mudado direto na linha: { valor, ini, fim, proc, processo, mesmoDe }. */
+  function alterarLinha(estado, mudancas) {
+    const est = Object.assign(estadoNovo(), guardavel(estado));
+    return com_(est, () => {
+      const { valor, ...resto } = mudancas;
+      if (valor !== undefined) {
+        Object.assign(e.blocos[0], { valor, origem: 'Digitado por você' });
+      }
+      Object.assign(e, resto);
+      if (valor !== undefined || 'ini' in resto || 'fim' in resto) e.blocos.forEach(b => { b.cron = cronogramaDe(b.valor); });
+      refazerTexto();
+      return guardavel(est);
+    });
+  }
+
+  function resumo(estado) {
+    return com_(Object.assign(estadoNovo(), estado), () => {
+      const u = unidadeAtual();
+      refazerTexto();
+      const mesmas = base.sofs.filter(s => String(s.unidade_id) === String(e.unidadeId) && s.periodo_inicio === e.ini && s.periodo_fim === e.fim
+        && e.blocos.some(b => (s.fontes || []).some(f => f.objeto === b.objeto)));
+      return {
+        unidade: u ? u.nome : 'Unidade inativa ou excluída', objeto: e.objeto, blocos: e.blocos.length, valor: cent(e.blocos.reduce((s, b) => s + num(b.valor), 0)), total: totalSof(),
+        faltas: (u ? [] : ['unidade']).concat(faltando().map(f => f.r)), textoAntigo: !!textoComTotalAntigo(), repetida: e.ini && mesmas.length ? nomeSof(mesmas[0]) : ''
+      };
+    });
+  }
+
+  /** Dados da SOF e documento prontos para o SEI, ou null se faltar algo. A Data não alterada pela pessoa vira `dataIso`. */
+  function envioDaLinha(estado, dataIso) {
+    const est = Object.assign(estadoNovo(), guardavel(estado));
+    return com_(est, () => {
+      if (!e.tocados.sei_data) e.demais.sei_data = dataIso || hoje();
+      refazerTexto();
+      const u = unidadeAtual();
+      if (!u || faltando().length) return null;
+      const dados = dadosDaSof();
+      return SeiBridge.envioDaSof({
+        sof: dados, html: TelaSof.interno.montarDocumento(dados), rotulo: u.nome + ' - ' + e.objeto,
+        especificacao: e.proc === 'novo' ? u.nome : '', mesmoDe: e.proc === 'mesmo' ? e.mesmoDe : ''
+      });
+    });
+  }
+
+  /** Objetos que a unidade já teve: [{ objeto, recente }], do mais usado há pouco ao mais antigo. */
+  function objetosDaUnidade(unidadeId) {
+    const limite = new Date(Date.now() - 366 * 86400000).toISOString().slice(0, 10);
+    const vistos = {};
+    sofsDaUnidade(unidadeId).forEach(s => {
+      let objs = Array.from(new Set((s.fontes || []).map(f => f.objeto)));
+      if (objs.includes(TES) && objs.includes(SUS)) objs = [TES_SUS].concat(objs.filter(o => o !== TES && o !== SUS));
+      const recente = String(s.periodo_fim || s.data_criacao || '').slice(0, 10) >= limite;
+      objs.filter(o => o === TES_SUS || base.objetos.includes(o)).forEach(o => { vistos[o] = vistos[o] || recente; });
+    });
+    return Object.keys(vistos).map(o => ({ objeto: o, recente: vistos[o] })).sort((a, b) => b.recente - a.recente);
+  }
+
+  return { abrir, porExtenso, preparar, interno: { novaLinha, alterarLinha, resumo, envioDaLinha, objetosDaUnidade, opcoesObjeto, definirPais: p => { pais = p; }, dinheiro } };
 })();

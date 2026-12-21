@@ -69,7 +69,7 @@ const Api = (function () {
     // Senha errada volta HTTP 200 com ok:false, que não dispara retry nenhum.
     'login', 'ping', 'getVersoes',
     'listarUsuarios', 'listarUnidades', 'listarOpcoes',
-    'listarSof', 'obterSof', 'obterTemplateSof',
+    'listarSof', 'listarLote', 'obterSof', 'obterTemplateSof',
     'listarNotasEmpenho', 'listarNotasEmpenhoPorSof', 'listarNotasEmpenhoPorUnidade', 'listarObjetosSofPorUnidade',
     'listarRecibos', 'indicadoresRecibos', 'listarRecibosPorGrupo', 'listarObservacoesRecibo',
     'listarLogAuditoria', 'listarSugestoes', 'obterFotoSugestao',

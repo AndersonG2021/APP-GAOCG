@@ -45,9 +45,15 @@ function itemParaOApp_(i) {
   return {
     sofId: i.sofId, rotulo: i.rotulo, situacao: i.situacao, passo: i.passo || "", erro: i.erro || "", conferir: i.conferir || "",
     numeroProcesso: i.numeroProcesso || "", numeroSof: i.numeroSof || "",
+    lote: !!i.lote && podeDevolver_(i),
     aviso: [i.aviso, i.unidade && i.processoNovo ? "Processo criado na unidade " + i.unidade + "." : ""].filter(Boolean).join(" "),
     gravar: i.gravarFalhou ? pendenteDeGravar_(i) : null
   };
+}
+
+/** Nada desta SOF nasceu no SEI (o processo pode já existir): ela pode voltar ao lote do app para ser corrigida. */
+function podeDevolver_(i) {
+  return (i.situacao === "espera" || i.situacao === "erro") && !i.idDocumento && !i.enviadoDocumento && !(i.enviadoProcesso && !i.numeroProcesso);
 }
 
 /** Processo e número que a SOF do app ainda não tem. */
@@ -70,7 +76,7 @@ function adicionarNaFila_(pedido) {
     const novo = {
       sofId: sofId, rotulo: String(p.rotulo || sofId), documento: p.documento, situacao: "espera",
       numeroProcesso: numero, mesmoDe: numero ? "" : String(p.mesmoDe || ""), processoNovo: numero || p.mesmoDe ? null : p.processoNovo,
-      gravado: { sei: numero }
+      gravado: { sei: numero }, lote: !!p.lote, prog: p.prog || null // prog: { id, chave } do envio programado
     };
     if (!existente) fila.itens.push(novo);
     // Já começou no SEI: aproveita o que foi criado e só troca o texto.
@@ -105,6 +111,11 @@ function acaoNaFila_(sofId, acao, valor) {
       removerDaFila_(fila, item);
       return { ok: true };
     }
+    if (acao === "devolver") {
+      if (!podeDevolver_(item)) return { ok: false, erro: "Esta SOF já começou a ser criada no SEI." };
+      removerDaFila_(fila, item);
+      return { ok: true, numeroProcesso: item.numeroProcesso || "" };
+    }
     if (acao === "repetir" && item.situacao === "erro") return voltar({});
     if (acao === "liberar" && item.situacao === "conferir") return voltar(item.conferir === "processo" ? { enviadoProcesso: false } : { enviadoDocumento: false });
     if (acao === "informar" && item.situacao === "conferir" && item.conferir === "processo") {
@@ -120,7 +131,7 @@ function acaoNaFila_(sofId, acao, valor) {
 async function pedidoDaFila_(mensagem) {
   if (mensagem.type === "FILA_SOF_CONSULTAR") {
     const fila = await lerFila_();
-    return { ok: true, pausa: fila.pausa, itens: fila.itens.map(itemParaOApp_) };
+    return { ok: true, pausa: fila.pausa, itens: fila.itens.map(itemParaOApp_), programa: true, programacoes: (await lerProgramacoes_()).map(p => p.id) };
   }
   let resposta = null;
   if (mensagem.type === "FILA_SOF_ADICIONAR") resposta = await adicionarNaFila_(mensagem.item);
@@ -257,8 +268,11 @@ async function gravarNoApp_(sofId) {
   if (!dados) return;
   let ok = false;
   try {
-    const token = (await chrome.storage.session.get(CHAVE_SESSAO_GAOCG_))[CHAVE_SESSAO_GAOCG_];
-    ok = !!token && !!(await postarNoAppGaocg_({ action: "atualizarSof", token: token, id: sofId, data: dados })).ok;
+    if (item.prog) ok = !!(await postarNoAppGaocg_({ action: "progGravar", id: item.prog.id, chave: item.prog.chave, sofId: sofId, data: dados })).ok;
+    else {
+      const token = (await chrome.storage.session.get(CHAVE_SESSAO_GAOCG_))[CHAVE_SESSAO_GAOCG_];
+      ok = !!token && !!(await postarNoAppGaocg_({ action: "atualizarSof", token: token, id: sofId, data: dados })).ok;
+    }
   } catch (e) { /* o app grava */ }
   await mudarFila_(fila => {
     const i = itemDaFila_(fila, sofId);

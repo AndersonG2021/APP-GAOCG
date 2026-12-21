@@ -54,7 +54,6 @@ const FilaSei = (function () {
       const antes = vistos[i.sofId];
       if (antes === assinatura) continue;
       vistos[i.sofId] = assinatura;
-      if (i.numeroProcesso) SofRapida.processoCriado(i.sofId, i.numeroProcesso);
       if (antes === undefined) continue;
       mudou = true;
       if (i.situacao === 'feito') UI.toast('SOF ' + (i.numeroSof || i.sofId) + ' criada no processo ' + i.numeroProcesso + '. Falta assinar no SEI.', 'sucesso');
@@ -68,8 +67,8 @@ const FilaSei = (function () {
     const botao = (acao, texto) => `<button type="button" class="srap-link" data-fila="${acao}" data-id="${esc(i.sofId)}">${texto}</button>`;
     let acoes = '';
     if (i.situacao === 'feito') acoes = botao('remover', 'Tirar da lista');
-    else if (i.situacao === 'espera') acoes = botao('remover', 'Cancelar envio');
-    else if (i.situacao === 'erro') acoes = botao('repetir', 'Tentar de novo') + botao('remover', 'Desistir');
+    else if (i.situacao === 'espera') acoes = i.lote ? botao('devolver', 'Voltar ao lote para corrigir') : botao('remover', 'Cancelar envio');
+    else if (i.situacao === 'erro') acoes = botao('repetir', 'Tentar de novo') + (i.lote ? botao('devolver', 'Voltar ao lote para corrigir') : botao('remover', 'Desistir'));
     else if (i.situacao === 'conferir' && i.conferir === 'processo') acoes = botao('informar', 'O processo existe: informar o número') + botao('liberar', 'Não existe: criar de novo');
     else if (i.situacao === 'conferir') acoes = botao('remover', 'A SOF está lá') + botao('liberar', 'Não está: criar de novo');
     const onde = i.numeroProcesso ? 'Processo ' + esc(i.numeroProcesso) : 'Processo novo';
@@ -119,6 +118,13 @@ const FilaSei = (function () {
     b.disabled = true;
     const r = await SeiBridge.filaAcao(b.dataset.id || '', acao, valor);
     if (!r.ok) UI.toast(r.erro || 'A extensão não respondeu.', 'erro');
+    else if (acao === 'devolver') {
+      try {
+        await Api.chamar('devolverAoLote', { sofId: b.dataset.id, numeroProcesso: r.numeroProcesso });
+        UI.toast('A SOF voltou ao lote.', 'sucesso');
+      } catch (err) { UI.toast('A SOF saiu da fila, mas não voltou ao lote: ' + err.message + ' Ela está na lista de SOFs.', 'erro'); }
+      TelaSof.recarregarSeVisivel().catch(() => {});
+    }
     ultimoHtml = '';
     await consultar();
     acompanhar();
